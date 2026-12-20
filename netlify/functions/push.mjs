@@ -1,5 +1,10 @@
 import { authorized, forbidden, PRIVATE } from "../../lib/auth.mjs";
+import { getStore } from "@netlify/blobs";
 import { pushConfigured, loadSubs, saveSubs, subId, sendAll, REMINDER } from "../../lib/push.mjs";
+import { weeklySummary } from "../../lib/weekly.mjs";
+
+const TZ = process.env.ZEPP_TZ || "Europe/Berlin";
+const localDate = (sec) => new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(new Date(sec * 1000));
 
 // Push-Abos verwalten. Nur mit Schlüssel (Header x-key).
 // GET                              -> { configured, publicKey, count }
@@ -15,6 +20,11 @@ export default async (req) => {
   let body;
   try { body = await req.json(); } catch { return new Response("Ungültiges JSON", { status: 400 }); }
   if (req.method === "POST" && body?.test) return Response.json(await sendAll({ ...REMINDER, body: "Test: So sieht die Erinnerung um 21 Uhr aus." }), { headers: PRIVATE });
+  if (req.method === "POST" && body?.weekly) { // Wochenrückblick sofort senden
+    const store = getStore("zepp");
+    const [days, workouts, diary, checkins] = await Promise.all(["days", "workouts", "diary", "checkins"].map(async (k) => (await store.get(k, { type: "json" })) || {}));
+    return Response.json(await sendAll(weeklySummary({ days, workouts, diary, checkins }, localDate(Date.now() / 1000), localDate)), { headers: PRIVATE });
+  }
   const subs = await loadSubs();
   if (req.method === "POST") {
     const s = body?.subscription;

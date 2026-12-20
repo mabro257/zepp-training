@@ -41,12 +41,16 @@ Das Token läuft nach einiger Zeit ab. Das Dashboard zeigt dann einen Hinweis. N
 
 ## Reiter
 
-- **Heute:** Erholungsstatus aus Ruhepuls, HRV, Schlaf gegen Bedarf, Hauttemperatur und Trainingsbelastung; Infekt-Warnung, wenn mindestens zwei Körpersignale gleichzeitig abweichen; Trainingsempfehlung; Schlafenszeit für heute Abend; letzte 7 Tage; wichtigste Erkenntnisse.
-- **Schlaf:** letzte Nacht mit Phasenverlauf, Schlafbedarf und -defizit, Regelmäßigkeit, Dauer und Score, Einschlaf-/Aufwachzeiten, Wochentage, Phasenanteile, Zusammenhänge.
-- **Körper:** Ruhepuls, HRV, Hauttemperatur, SpO2, Stress (jeweils nur, wenn die Zepp-Cloud sie liefert), Tagespuls nach Uhrzeit, Bewegung im Alltag, Zusammenhänge.
+- **Heute:** ein Tagesurteil (Erholung zuerst / Locker bleiben / Normal erholt / Gut erholt) aus Ruhepuls, HRV, Schlaf gegen Bedarf, Hauttemperatur und Trainingsbelastung; Infekt-Warnung mit „Wie fühlst du dich?“; Tagebuch (abends oben); Trainingsempfehlung; Schlafenszeit für heute Abend; letzte 7 Tage; die 3 wichtigsten Erkenntnisse.
+- **Schlaf:** letzte Nacht mit Phasenverlauf, Schlafbedarf und -defizit, Regelmäßigkeit, Dauer, Score, Einschlaf-/Aufwachzeiten, Wochentage, Phasenanteile.
+- **Körper:** Ruhepuls, HRV, Hauttemperatur, SpO2, Stress (jeweils nur, wenn die Zepp-Cloud sie liefert), Tagespuls nach Uhrzeit, Schritte, aktive Minuten.
 - **Training:** Unterreiter Übersicht (Empfehlung, Leitplanken, Zonen), Einheiten (mit Detailansicht), Fortschritt, Analyse.
+- **Erkenntnisse:** alle Zusammenhänge an einem Ort, mit Sprunglinks: Alkohol (inkl. Menge und 2. Nacht), Schlaf, Körper, Training, Infekt-Check.
+- **Einstellungen** (Zahnrad oben rechts): Benachrichtigungen, Datenstand inkl. Alkohol-Historie und CSV-Import, Stufe der Infekt-Warnung, Schlüssel.
 
-Der Gesundheitsstatus wirkt auf die Trainingsempfehlung: der schwächere von beiden zählt.
+Das Tagesurteil gilt in Heute und Training gleich: der schwächere Wert aus Gesundheit und Trainingsbelastung zählt. Wer als krank eingetragen ist (heute, oder gestern ohne neuen Eintrag), bekommt „Erholung zuerst“. Fachbegriffe haben ein „?“ mit Erklärung. Kein Diagramm hat zwei y-Achsen; zusammengehörige Größen stehen in zwei Diagrammen untereinander.
+
+Krankheitstage: Ein „Krank“ (Tagesfrage oder „Ich bin krank“) markiert den Tag und die 3 Tage danach. Diese Tage zählen nicht zu den 30-Tage-Basiswerten und nicht zu den Zusammenhängen, damit ein Infekt die Normalwerte nicht verschiebt.
 
 ## Gesundheits-Auswertungen
 
@@ -127,21 +131,27 @@ Oben rechts in der App. Der Button ruft `/api/sync` so oft auf, bis alle Detaild
 
 ## Alkohol und Erholung
 
-Kein automatischer Sync. Im Reiter **Körper** unter „Alkohol und Erholung“ den Checkmarks-Export hochladen (`CSV importieren`). Erwartet werden die Spalten `Date` (JJJJ-MM-TT) und `Value`: `NO` = an dem Kalendertag Alkohol (egal wie viel), `YES…` = kein Alkohol. `Notes` wird ignoriert und nicht übertragen.
+Die CSV ist nur für die Vergangenheit da: einmal importiert, bleibt sie im Blob `alcohol` gespeichert, neue Tage kommen aus dem Tagebuch. Ein erneuter Import ist nur nötig, wenn ältere Tage fehlen; die Einstellungen zeigen, wie viele CSV-Tage gespeichert sind und welchen Zeitraum sie abdecken. Import unter **Einstellungen → Daten** (`CSV importieren`). Erwartet werden die Spalten `Date` (JJJJ-MM-TT) und `Value`: `NO` = an dem Kalendertag Alkohol (egal wie viel), `YES…` = kein Alkohol. `Notes` wird ignoriert und nicht übertragen.
 
 Die App parst die Datei im Browser und schickt nur Datum und ja/nein an `/api/alcohol` (POST, Header `x-key`). Gespeichert im Blob `alcohol`, bereits vorhandene Tage werden überschrieben, andere bleiben erhalten.
 
-Ausgewertet wird jeweils die Nacht danach: Ruhepuls und HRV als Abweichung vom 30-Tage-Basiswert, Schlafscore, Tiefschlaf, Hauttemperatur. Der Wochenend-Effekt wird herausgerechnet (Mittelwert je Nachtart vor Arbeitstag bzw. vor freiem Tag abgezogen), dann Welch-Test, belastbar ab |t| ≥ 2, mindestens 5 Fälle je Gruppe.
+Ausgewertet wird jeweils die Nacht danach: Ruhepuls und HRV als Abweichung vom 30-Tage-Basiswert, Schlafscore, Tiefschlaf, Hauttemperatur. Der Wochenend-Effekt wird herausgerechnet (Mittelwert je Nachtart vor Arbeitstag bzw. vor freiem Tag abgezogen), dann Welch-Test, belastbar ab |t| ≥ 2 und einer Mindestgröße (0,5 bpm, 1 ms, 1 Punkt, 3 min, 0,05 °C), mindestens 5 Fälle je Gruppe. Krankheitstage zählen nicht.
+
+2. Nacht: die Nacht danach, nur wenn am Folgetag kein Alkohol. Nach Menge: 1. Nacht je Tagebuch-Antwort (Kaum, ca. 1,5 l Bier, Noch mehr) gegen Tage ohne Alkohol, ab 5 Tagen je Stufe; die CSV hat keine Menge.
 
 ## Tagebuch und Erinnerung
 
 Im Reiter **Heute** fragt die App „Hast du heute Alkohol getrunken?“ mit Nein, Kaum, ca. 1,5 l Bier, Noch mehr (gespeichert als 0–3 im Blob `diary` über `/api/diary`). Für die Auswertung zählt jede Menge über 0 als Tag mit Alkohol. Bei gleichem Datum gilt das Tagebuch vor der CSV. Bis 5 Uhr früh fragt die App nach gestern, falls offen; „Gestern nachtragen“ geht immer.
 
-Erinnerung: Web Push um 21 Uhr deutscher Zeit, nur wenn für heute noch nichts eingetragen ist (`netlify/functions/diary-reminder.mjs`, Cron 19 und 20 Uhr UTC, gesendet wird nur, wenn es in Berlin gerade 21 Uhr ist). Einschalten pro Gerät im Tagebuch-Kasten. Auf dem iPhone geht Push nur, wenn die App über Teilen → „Zum Home-Bildschirm“ installiert und von dort geöffnet wurde.
+Erinnerung: Web Push um 21 Uhr deutscher Zeit, nur wenn für heute noch nichts eingetragen ist (`netlify/functions/diary-reminder.mjs`, Cron 19 und 20 Uhr UTC, gesendet wird nur, wenn es in Berlin gerade 21 Uhr ist). Einschalten pro Gerät unter Einstellungen (Zahnrad).
 
-Infekt-Signal: Nach jedem Sync prüft `lib/infection.mjs` dieselbe Regel wie die App (mindestens zwei von Ruhepuls ≥ +3 bpm bzw. 1,5 × Schwankung über Basis, Hauttemperatur ≥ +0,3 °C, HRV ≤ Basis − 1,5 × Schwankung). Trifft sie zu, geht eine Push-Nachricht an alle Abos, höchstens einmal je Messtag (`meta.infectionNotifiedFor`). Der tägliche Sync läuft um 07:00/08:00 Uhr, die Nachricht kommt also morgens.
+Wochenrückblick: sonntags 19 Uhr deutscher Zeit (`netlify/functions/weekly-summary.mjs`, Cron 17 und 18 Uhr UTC, Text aus `lib/weekly.mjs`): Schlaf Ø gegen Vorwoche, Ruhepuls Ø, Einheiten und Dauer, Alkohol-Tage, Krankheitstage. Öffnet den Reiter Erkenntnisse. Sofort senden: Einstellungen → „Wochenrückblick jetzt senden“ (`POST /api/push {weekly:true}`). Auf dem iPhone geht Push nur, wenn die App über Teilen → „Zum Home-Bildschirm“ installiert und von dort geöffnet wurde.
 
-Gegencheck: Jedes Signal wird im Blob `signals` gemerkt. Die App fragt am Signaltag „Wie fühlst du dich?“ (Fit, Angeschlagen, Krank) und 2–5 Tage danach „Bist du krank geworden?“; zwei Tage nach dem Signal kommt dazu eine Push-Nachfrage, falls noch offen. „Ich bin krank“ im Tagebuch-Kasten meldet Krankheit jederzeit. Antworten über `/api/checkin` im Blob `checkins`. Der Reiter Körper zeigt unter „Infekt-Warnung im Check“: Signale, davon krank geworden (Nachfrage Ja oder „krank“ bis 3 Tage danach), Fehlalarme, Krankheitsphasen ohne Signal bis 3 Tage davor.
+Infekt-Signal: Nach jedem Sync prüft `lib/infection.mjs` dieselbe Regel wie die App (mindestens zwei von Ruhepuls ≥ +3 bpm bzw. 1,5 × Schwankung über Basis, Hauttemperatur ≥ +0,3 °C, HRV ≤ Basis − 1,5 × Schwankung). Trifft sie zu, geht eine Push-Nachricht an alle Abos, höchstens einmal je Messtag (`meta.infectionNotifiedFor`). Der tägliche Sync läuft um 07:00/08:00 Uhr, die Nachricht kommt also morgens. Wer heute oder gestern schon „krank“ eingetragen hat, bekommt keine Warnung.
+
+Persönliche Schwellen: Ab 5 beantworteten Signalen passt sich die Regel an (App und `lib/infection.mjs` gleich). Mindestens die Hälfte Fehlalarme → strenger (Ruhepuls ≥ +4 bpm bzw. 2 × Schwankung, Temperatur ≥ +0,4 °C, HRV ≤ Basis − 2 × Schwankung). Mindestens 2 Krankheitsphasen ohne Signal und nicht weniger als Treffer → empfindlicher (2,5 bpm / 1,25 ×, 0,25 °C, 1,25 ×). Sonst Standard. Die aktive Stufe steht unter Erkenntnisse → Infekt-Check und in den Einstellungen.
+
+Gegencheck: Jedes Signal wird im Blob `signals` gemerkt. Die App fragt am Signaltag „Wie fühlst du dich?“ (Fit, Angeschlagen, Krank) und 2–5 Tage danach „Bist du krank geworden?“; zwei Tage nach dem Signal kommt dazu eine Push-Nachfrage, falls noch offen. „Ich bin krank“ im Tagebuch-Kasten meldet Krankheit jederzeit. Antworten über `/api/checkin` im Blob `checkins`. Der Reiter Erkenntnisse zeigt unter „Infekt-Check“: Signale, davon krank geworden (Nachfrage Ja oder „krank“ bis 3 Tage danach), Fehlalarme, Krankheitsphasen ohne Signal bis 3 Tage davor.
 
 Benötigte Environment Variables (einmalig, danach neu deployen):
 

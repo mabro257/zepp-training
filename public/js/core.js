@@ -23,8 +23,10 @@ const fmtDate = (s, o = { day: "2-digit", month: "2-digit" }) => new Date(s + "T
 const fmtDur = (sec) => { const m = Math.round(sec / 60); return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h` : `${m} min`; };
 const fmtH = (min) => { if (min == null || !isFinite(min)) return "–"; const m = Math.round(min); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h`; };
 const fmtPace = (s) => s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "–";
-const nf = (v, d = 0) => v == null || !isFinite(v) ? "–" : v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
-const sg = (v, d = 0) => v == null || !isFinite(v) ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "±") + nf(Math.abs(v), d);
+// Erst runden, dann Vorzeichen: keine "-0,0"; Minus als echtes Minuszeichen
+const rnd = (v, d) => { const r = Math.round(v * 10 ** d) / 10 ** d; return r === 0 ? 0 : r; };
+const nf = (v, d = 0) => v == null || !isFinite(v) ? "–" : rnd(v, d).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/^-/, "−");
+const sg = (v, d = 0) => { if (v == null || !isFinite(v)) return "–"; const r = rnd(v, d); return (r > 0 ? "+" : r < 0 ? "−" : "±") + nf(Math.abs(r), d); };
 const round5 = (v) => Math.round(v / 5) * 5;
 const clean = (a) => a.filter((v) => v != null && isFinite(v));
 const mean = (a) => { a = clean(a); return a.length ? a.reduce((s, x) => s + x, 0) / a.length : null; };
@@ -73,14 +75,50 @@ function deriveHr(ws, days) {
   const zoneBpm = (fam) => ZPCT.map((p) => Math.round(p * byFam[fam].value));
   return { global, byFam, restAt, globalRest, zoneBpm };
 }
+// Krankheitstage (im Tagebuch als krank gemeldet) und die 3 Tage danach verfälschen Basiswerte und Vergleiche.
+// Sie zählen deshalb nicht zum Basiswert und nicht zu den Zusammenhängen. Gesetzt in compute().
+let SICK = new Set();
+function sickSet(checkins) {
+  const day = checkins?.day || {}, out = new Set();
+  for (const [d, e] of Object.entries(day)) if (e?.value === 2) for (let i = 0; i <= 3; i++) out.add(addDays(d, i));
+  return out;
+}
 function baseline(days, date, key, win = 30) {
   const vals = [];
-  for (let i = 1; i <= win; i++) { const v = days[addDays(date, -i)]?.[key]; if (v != null) vals.push(v); }
+  for (let i = 1; i <= win; i++) { const dt = addDays(date, -i); if (SICK.has(dt)) continue; const v = days[dt]?.[key]; if (v != null) vals.push(v); }
   if (vals.length < 7) return null;
   const m = median(vals);
   return { m, spread: Math.max(key === "rhr" ? 1.5 : 20, 1.4826 * median(vals.map((v) => Math.abs(v - m)))), n: vals.length };
 }
 
+
+// ================= Begriffe: Erklärung per Antippen =================
+const GLOSS = {
+  form: "Fitness minus Ermüdung. Positiv: frisch. Unter −10: produktive Belastung. Unter −30: Überlastung droht.",
+  acwr: "Belastung der letzten 7 Tage geteilt durch den 4-Wochen-Schnitt. 0,8–1,3 ist ein sicherer Bereich, über 1,5 steigt das Verletzungsrisiko.",
+  load: "Belastungspunkte (TRIMP): Dauer gewichtet nach Pulshöhe. 60 Minuten locker ergeben etwa 50–70 Punkte, eine harte Stunde deutlich mehr.",
+  te: "Trainingseffekt der Uhr, Skala 1–5: unter 2 Erholung, 2–3 erhaltend, 3–4 verbessernd, ab 4 stark verbessernd.",
+  decoupling: "Wie viel Tempo je Herzschlag in der zweiten Hälfte verloren geht. Unter 5 %: die Grundlage trägt über diese Dauer.",
+  dprime: "Strecke, die du oberhalb deines Schwellentempos zusätzlich laufen kannst, bevor du stark nachlässt. Steht für Spritzigkeit.",
+  cs: "Critical Speed: das Tempo, das du etwa 30–40 Minuten halten kannst. Grundlage für Pace-Zonen und Prognosen.",
+  ef: "Laufökonomie: Meter pro Minute je Herzschlag, steigungsbereinigt. Höher heißt: bei gleichem Puls schneller.",
+  hrv: "Herzfrequenzvariabilität im Schlaf. Höher bedeutet meist besser erholt. Entscheidend ist die Abweichung von deinem eigenen Normalbereich.",
+  readiness: "Bereitschaftswert der Zepp-App (0–100). Die Tagesbewertung dieser App nutzt ihn nicht, sie rechnet mit Ruhepuls, HRV, Schlaf und Belastung.",
+  fitness: "Fitness: 42-Tage-Schnitt der Belastung. Ermüdung: 7-Tage-Schnitt.",
+};
+const term = (key, label) => `${label}<button type="button" class="info" data-tip="${key}" aria-label="Erklärung zu ${label.replace(/<[^>]+>/g, "")}">?</button>`;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.(".info"), tip = document.getElementById("tip");
+  if (!tip) return;
+  if (!b) { tip.hidden = true; return; }
+  e.preventDefault(); e.stopPropagation();
+  if (!tip.hidden && tip.dataset.for === b.dataset.tip) { tip.hidden = true; return; }
+  tip.textContent = GLOSS[b.dataset.tip] || ""; tip.dataset.for = b.dataset.tip; tip.hidden = false;
+  const r = b.getBoundingClientRect(), w = Math.min(300, innerWidth - 24);
+  tip.style.width = w + "px";
+  tip.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2)) + "px";
+  tip.style.top = (r.bottom + scrollY + 8) + "px";
+});
 
 // ================= Diagramme =================
 const charts = {};

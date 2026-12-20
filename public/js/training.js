@@ -147,17 +147,17 @@ function buildInsights(P) {
     }
     const a = welch(normal, short, 4), b = welch(low, high, 4);
     if (a) { cond.push(["Schlaf normal", a.ma, a.na], ["Schlaf kurz", a.mb, a.nb]); if (a.t >= 2) rec.shortSleepPenalty = a.diff;
-      out.push({ cls: Math.abs(a.t) >= 2 ? "solid" : "", title: "Schlaf und Laufökonomie",
+      if (Math.abs(a.diff) >= .5) out.push({ cls: Math.abs(a.t) >= 2 ? "solid" : "", title: "Schlaf und Laufökonomie",
         text: `Nach einer kurzen Nacht (mindestens 45 min unter deinem Schnitt) ist deine Laufökonomie ${nf(Math.abs(a.diff), 1)} % ${a.diff > 0 ? "schlechter" : "besser"} als nach normalem Schlaf.`,
         meta: `${strength(a)}, ${a.nb} Läufe nach kurzer gegen ${a.na} nach normaler Nacht` }); }
     if (b) { cond.push(["Ruhepuls normal", b.ma, b.na], ["Ruhepuls erhöht", b.mb, b.nb]); if (b.t >= 2) rec.rhrPenalty = b.diff;
-      out.push({ cls: Math.abs(b.t) >= 2 ? "solid" : "", title: "Ruhepuls als Frühwarnsignal",
+      if (Math.abs(b.diff) >= .5) out.push({ cls: Math.abs(b.t) >= 2 ? "solid" : "", title: "Ruhepuls als Frühwarnsignal",
         text: `Ist dein Ruhepuls morgens erhöht, läufst du ${nf(Math.abs(b.diff), 1)} % ${b.diff > 0 ? "unökonomischer" : "ökonomischer"}.`,
         meta: `${strength(b)}, ${b.nb} gegen ${b.na} Läufe` }); }
   }
   const c = welch(runs.filter((w) => w.tsb != null && w.tsb >= 0).map((w) => w.efRes), runs.filter((w) => w.tsb != null && w.tsb < -15).map((w) => w.efRes), 4);
   if (c) { cond.push(["Form positiv", c.ma, c.na], ["Form unter −15", c.mb, c.nb]);
-    out.push({ cls: Math.abs(c.t) >= 2 ? "solid" : "", title: "Form und Laufökonomie",
+    if (Math.abs(c.diff) >= .5) out.push({ cls: Math.abs(c.t) >= 2 ? "solid" : "", title: "Form und Laufökonomie",
       text: `Mit positiver Form bist du ${nf(Math.abs(c.diff), 1)} % ${c.diff > 0 ? "ökonomischer" : "unökonomischer"} unterwegs als in stark ermüdeten Phasen.`,
       meta: `${strength(c)}, ${c.na} gegen ${c.nb} Läufe` }); }
   if (hasDays && series.length > 50) {
@@ -330,7 +330,7 @@ function perfAnalysis(P) {
     const d = now - then;
     insights.push({ cls: d < -3 ? "solid" : d > 3 ? "warn" : "", title: `Pace bei ${ref} bpm`,
       text: `Bei ${ref} bpm läufst du aktuell ${fmtPace(now)} /km, vor 2–4 Monaten waren es ${fmtPace(then)} /km (${d < 0 ? "−" : "+"}${nf(Math.abs(d))} s). ${d < -3 ? "Deine aerobe Leistungsfähigkeit steigt." : d > 3 ? "Bei gleichem Puls bist du langsamer. Häufige Gründe: Ermüdung, Hitze oder weniger Grundlagenvolumen." : "Stabil."}`,
-      meta: `Steigungsbereinigt, Median aus ${nNow} Läufen der letzten 4 Wochen` });
+      meta: `Steigungsbereinigt, Median aus ${nNow} Läufen der letzten 4 Wochen. ${ref} bpm ist dein üblicher Laufpuls (Median der letzten 90 Tage, auf 5 gerundet)` });
   }
   if (cs) insights.push({ cls: cs.quality === "hoch" ? "solid" : "", title: "Schwellentempo",
     text: `Deine Critical Speed liegt bei ${fmtPace(1000 / cs.cs)} /km. Das entspricht etwa dem Tempo, das du 30–40 Minuten durchhalten kannst.${csThen ? ` Vor 6 Wochen: ${fmtPace(1000 / csThen.cs)} /km.` : ""}`,
@@ -465,14 +465,14 @@ function viewTrainOverview() {
   document.getElementById("view").innerHTML = `
   <div class="heute">
     <section>
-      <div class="state">${R.state[0]}</div>
-      <p class="state-sub">${R.state[1]}</p>
-      <ul class="reasons">${R.reasons.map(([c, t]) => `<li class="${c}">${t}</li>`).join("")}</ul>
+      <div class="state">${(STATUS || R).state[0]}</div>
+      <p class="state-sub">${(STATUS || R).state[1]}</p>
+      <ul class="reasons">${(STATUS || R).reasons.map(([c, t]) => `<li class="${c}">${t}</li>`).join("")}</ul>
       <div class="stats">
         <div class="stat"><b>${R.rhr ?? "–"}</b><span>Ruhepuls${R.rhrDelta != null ? ` ${sg(R.rhrDelta)}` : ""}</span></div>
         <div class="stat"><b>${fmtH(R.sleep)}</b><span>Schlaf${R.sleepDelta != null ? ` ${sg(R.sleepDelta)} min` : ""}</span></div>
-        <div class="stat"><b>${sg(R.last.tsb)}</b><span>Form</span></div>
-        <div class="stat"><b>${nf(R.acwr, 2)}</b><span>Akut/ Chronisch</span></div>
+        <div class="stat"><b>${sg(R.last.tsb)}</b><span>${term("form", "Form")}</span></div>
+        <div class="stat"><b>${nf(R.acwr, 2)}</b><span>${term("acwr", "Belastungs&shy;verhältnis")}</span></div>
       </div>
       ${R.dRef && R.dRef !== today() ? `<p class="note">Tageswerte vom ${fmtDate(R.dRef)}, die Uhr hat heute noch nicht synchronisiert.</p>` : ""}
       ${!R.hasDayData ? `<p class="note">Noch zu wenig Schlaf- und Ruhepulsdaten. Die Empfehlung beruht nur auf der Trainingsbelastung.</p>` : ""}
@@ -556,7 +556,7 @@ function rowHtml(w) {
 
 // ---------- Detail ----------
 function viewDetail(w) {
-  document.getElementById("title").textContent = `${SPORTS[w.sport].label}, ${fmtDate(w.date, { day: "numeric", month: "short" })}`;
+  document.getElementById("title").textContent = `${SPORTS[w.sport].label} · ${fmtDate(w.date)}`;
   const fam = SPORTS[w.sport].fam, isRun = fam === "run";
   const day = P.days[w.date] || {}, bR = baseline(P.days, w.date, "rhr"), bS = baseline(P.days, w.date, "sleepMin");
   const similar = P.ws.filter((x) => x.id !== w.id && x.sport === w.sport && x.date >= addDays(w.date, -180) && x.date <= addDays(w.date, 30)
@@ -595,12 +595,12 @@ function viewDetail(w) {
         ${kpi(tempoTxt(w), isRun ? "Ø Pace" : "Ø Tempo")}
         ${isRun && w.gapSpeed ? kpi(fmtPace(1000 / w.gapSpeed) + " /km", "Pace steigungsbereinigt") : ""}
         ${kpi(w.avgHr ? `${w.avgHr}` : "–", `Ø Puls${w.maxHr ? `, max ${w.maxHr}` : ""}`)}
-        ${kpi(nf(w.load), "Belastung")}
-        ${kpi(w.te ? nf(w.te, 1) : "–", "Trainingseffekt")}
+        ${kpi(nf(w.load), term("load", "Belastung"))}
+        ${kpi(w.te ? nf(w.te, 1) : "–", term("te", "Trainingseffekt"))}
         ${w.ascentM ? kpi(nf(w.ascentM) + " m", "Anstieg") : ""}
         ${isRun && w.cadence ? kpi(nf(w.cadence), "Kadenz (Schritte/min)") : ""}
         ${w.vo2max ? kpi(nf(w.vo2max), "VO₂max") : ""}
-        ${w.decoupling != null ? kpi(nf(w.decoupling, 1) + " %", "Entkopplung Pa:HR") : ""}
+        ${w.decoupling != null ? kpi(nf(w.decoupling, 1) + " %", term("decoupling", "Entkopplung")) : ""}
         ${w.kcal ? kpi(nf(w.kcal), "kcal") : ""}
       </div>
       <p class="verdict">${v.join(" ")}</p>
@@ -698,13 +698,13 @@ function perfCardsHtml() {
   const d = (a, b) => a && b ? ` <small class="${a < b ? "up" : "down"}">${a < b ? "−" : "+"}${fmtClock(Math.abs(a - b))}</small>` : "";
   const q = { hoch: "Die Bestleistungen stammen aus harten Belastungen, die Werte sind belastbar.", mittel: "Einige Bestleistungen stammen nicht aus Maximalbelastungen, die Werte sind eher zu vorsichtig.", niedrig: "Deine Läufe enthalten kaum harte Belastungen. Schwelle und Prognose sind deshalb deutlich zu vorsichtig. Ein Testlauf, z. B. 3 min und 12 min all-out mit Pause dazwischen, macht sie genau." }[pf.cs.quality];
   return `<div class="cards3">
-      <div class="card"><b>${fmtPace(1000 / pf.cs.cs)}</b><span>Schwellentempo /km</span></div>
+      <div class="card"><b>${fmtPace(1000 / pf.cs.cs)}</b><span>${term("cs", "Schwellentempo /km")}</span></div>
       <div class="card"><b>${fmtClock(pf.pred.k5)}</b><span>5 km${d(pf.pred.k5, pf.predThen?.k5)}</span></div>
       <div class="card"><b>${fmtClock(pf.pred.k10)}</b><span>10 km${d(pf.pred.k10, pf.predThen?.k10)}</span></div>
     </div>
     <div class="cards3" style="margin-top:8px">
       <div class="card"><b>${fmtClock(pf.pred.hm)}</b><span>Halbmarathon${d(pf.pred.hm, pf.predThen?.hm)}</span></div>
-      <div class="card"><b>${pf.cs.dprime ? nf(pf.cs.dprime) + " m" : "–"}</b><span>D′ (anaerobe Reserve)</span></div>
+      <div class="card"><b>${pf.cs.dprime ? nf(pf.cs.dprime) + " m" : "–"}</b><span>${term("dprime", "D′ Reserve")}</span></div>
       <div class="card"><b>${pf.cs.quality}</b><span>Aussagekraft</span></div>
     </div>
     <p class="note">Prognose bei guter Vorbereitung auf flacher Strecke, Veränderung gegenüber vor 6 Wochen. ${q}</p>
@@ -747,12 +747,12 @@ function viewProgress() {
     <section><div class="sechead"><h2>Prognose 10 km im Verlauf</h2></div><p class="lead">Jede Woche aus den Bestleistungen der 90 Tage davor berechnet.</p><div class="chartbox"><canvas id="cPred"></canvas></div></section>
   </div>
   <div class="grid2">
-    <section><div class="sechead"><h2>Laufökonomie</h2></div><p class="lead">Meter pro Minute je Herzschlag. Steigt der Wert, läufst du bei gleichem Puls schneller.</p><div class="chartbox"><canvas id="cEF"></canvas></div></section>
+    <section><div class="sechead"><h2>${term("ef", "Laufökonomie")}</h2></div><p class="lead">Meter pro Minute je Herzschlag. Steigt der Wert, läufst du bei gleichem Puls schneller.</p><div class="chartbox"><canvas id="cEF"></canvas></div></section>
     <section><div class="sechead"><h2>VO₂max</h2></div><p class="lead">Schätzung der Uhr aus Läufen.</p><div class="chartbox"><canvas id="cVo2"></canvas></div></section>
   </div>
   <div class="grid2">
     <section><div class="sechead"><h2>Intensitätsverteilung</h2></div><p class="lead" id="zoneSummary"></p><div class="chartbox"><canvas id="cZones"></canvas></div></section>
-    <section><div class="sechead"><h2>Fitness und Ruhepuls</h2></div><p class="lead">Steigt die Fitness bei sinkendem Ruhepuls, schlägt das Training an.</p><div class="chartbox"><canvas id="cFitRhr"></canvas></div></section>
+    <section><div class="sechead"><h2>Fitness und Ruhepuls</h2></div><p class="lead">Steigt die Fitness bei sinkendem Ruhepuls, schlägt das Training an. Gleiche Wochen, oben Fitness, unten Ruhepuls.</p><div class="chartbox short"><canvas id="cFitRhr"></canvas></div><div class="chartbox short" style="margin-top:8px"><canvas id="cFitRhr2"></canvas></div></section>
   </div>`;
   const s = P.series.slice(-120);
   mk("cForm", {
@@ -773,11 +773,9 @@ function viewProgress() {
     data: { labels: runs.map((w) => fmtDate(w.date)), datasets: [
       { type: "line", label: "Trend (5 Läufe)", data: roll, borderColor: css("--run"), borderWidth: 2.5, pointRadius: 0, tension: .3 },
       { type: "scatter", label: "Lauf", data: ef, backgroundColor: css("--run") + "88", pointRadius: 3.5 },
-      { type: "line", label: "Pace", data: runs.map(paceOf), yAxisID: "y2", borderColor: css("--muted"), borderDash: [4, 4], borderWidth: 1, pointRadius: 0, tension: .3 },
     ] },
-    options: baseOpts({ scales: { x: { title: ax("Lauf (Datum)"), grid: { display: false }, ticks: { maxTicksLimit: 6 } }, y: { title: ax("Ökonomie (m/min je bpm)"), ticks: { callback: (v) => nf(v, 2) } },
-      y2: { position: "right", reverse: true, grid: { display: false }, title: ax("Pace (min/km)"), ticks: { callback: (v) => fmtPace(v) } } },
-      plugins: { legend: legendBottom, tooltip: { callbacks: { label: (c) => c.dataset.yAxisID === "y2" ? `Pace: ${fmtPace(c.parsed.y)} /km` : `${c.dataset.label}: ${nf(c.parsed.y, 2)}` } } } }),
+    options: baseOpts({ scales: { x: { title: ax("Lauf (Datum)"), grid: { display: false }, ticks: { maxTicksLimit: 6 } }, y: { title: ax("Ökonomie (m/min je bpm)"), ticks: { callback: (v) => nf(v, 2) } } },
+      plugins: { legend: legendBottom, tooltip: { callbacks: { afterLabel: (c) => `Pace ${fmtPace(paceOf(runs[c.dataIndex]))} /km`, label: (c) => `${c.dataset.label}: ${nf(c.parsed.y, 2)}` } } } }),
   });
   drawPah(P.perf.refs[1]);
   document.querySelectorAll("#segRef button").forEach((b) => b.onclick = () => { document.querySelectorAll("#segRef button").forEach((x) => x.setAttribute("aria-pressed", x === b)); drawPah(Number(b.dataset.r)); });
@@ -809,11 +807,13 @@ function viewProgress() {
       plugins: { legend: legendBottom, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${nf(c.parsed.y)} %` } } } }) });
 
   const w26 = lastWeeks(26);
+  const xw = { title: ax("Woche ab"), grid: { display: false }, ticks: { maxTicksLimit: 7 } };
   mk("cFitRhr", { type: "line", data: { labels: w26.map((w) => fmtDate(w)), datasets: [
-      { label: "Fitness", data: w26.map((w) => P.byDate[[addDays(w, 6), today()].sort()[0]]?.ctl ?? null), borderColor: css("--fit"), borderWidth: 2.5, pointRadius: 0, tension: .3, yAxisID: "y" },
-      { label: "Ruhepuls (Wochenmedian)", data: w26.map((w) => median([...Array(7)].map((_, i) => P.days[addDays(w, i)]?.rhr))), borderColor: css("--neg"), borderWidth: 2, pointRadius: 2, spanGaps: true, tension: .3, yAxisID: "y2" },
-    ] },
-    options: baseOpts({ scales: { x: { title: ax("Woche ab"), grid: { display: false }, ticks: { maxTicksLimit: 7 } }, y: { title: ax("Fitness (TRIMP)") }, y2: { position: "right", grid: { display: false }, title: ax("Ruhepuls (bpm)") } } }) });
+      { label: "Fitness", data: w26.map((w) => P.byDate[[addDays(w, 6), today()].sort()[0]]?.ctl ?? null), borderColor: css("--fit"), borderWidth: 2.5, pointRadius: 0, tension: .3 }] },
+    options: baseOpts({ plugins: { legend: { display: false } }, scales: { x: { ...xw, title: { display: false } }, y: { title: ax("Fitness (TRIMP)") } } }) });
+  mk("cFitRhr2", { type: "line", data: { labels: w26.map((w) => fmtDate(w)), datasets: [
+      { label: "Ruhepuls (Wochenmedian)", data: w26.map((w) => median([...Array(7)].map((_, i) => P.days[addDays(w, i)]?.rhr))), borderColor: css("--ink"), borderWidth: 2, pointRadius: 2, spanGaps: true, tension: .3 }] },
+    options: baseOpts({ plugins: { legend: { display: false } }, scales: { x: xw, y: { title: ax("Ruhepuls (bpm)") } } }) });
 }
 function drawVolume(metric) {
   charts.cVol?.destroy();
@@ -829,22 +829,20 @@ function drawVolume(metric) {
 // ---------- Analyse ----------
 function viewAnalysis() {
   document.getElementById("view").innerHTML = `
-  <section><div class="sechead"><h2>Zusammenhänge</h2></div>
-    <p class="lead">Automatisch aus deinen Daten. „Belastbar“: Unterschied mit rund 95 % Sicherheit kein Zufall.</p>
-    ${I.out.length ? `<ul class="insights">${I.out.map((x) => `<li class="${x.cls}"><h3>${x.title}</h3><p>${x.text}</p><small>${x.meta}</small></li>`).join("")}</ul>` : `<p class="muted">Noch zu wenig Daten. Zusammenhänge erscheinen ab 4–5 Fällen je Vergleichsgruppe.</p>`}
-  </section>
-  <section><div class="sechead"><h2>Belastung und Ruhepuls</h2></div><p class="lead">Letzte 60 Tage. Die gestrichelte Linie ist dein 30-Tage-Basiswert.</p><div class="chartbox tall"><canvas id="cDaily"></canvas></div></section>
+  ${moreLink("training", "Was dein Training beeinflusst, steht")}
+  <section><div class="sechead"><h2>Belastung und Ruhepuls</h2></div><p class="lead">Letzte 60 Tage, gleiche Zeitachse. Oben die Belastung je Tag, unten der Ruhepuls mit deinem 30-Tage-Basiswert (gestrichelt).</p><div class="chartbox short"><canvas id="cDaily"></canvas></div><div class="chartbox short" style="margin-top:8px"><canvas id="cDaily2"></canvas></div></section>
   <div class="grid2">
     <section><div class="sechead"><h2>Ruhepuls nach harten Tagen</h2></div><p class="lead">Abweichung vom Basiswert in den Nächten nach den härtesten 20 % deiner Trainingstage, verglichen mit Ruhetagen.</p><div class="chartbox"><canvas id="cRecovery"></canvas></div></section>
     <section><div class="sechead"><h2>Was deine Laufökonomie beeinflusst</h2></div><p class="lead">Ökonomie relativ zu deinem Trend, je nach Zustand am Lauftag. In Klammern: Anzahl Läufe.</p><div class="chartbox" id="condBox"><canvas id="cCond"></canvas></div></section>
   </div>`;
   const s = P.series.slice(-60), labels = s.map((d) => fmtDate(d.date));
-  mk("cDaily", { data: { labels, datasets: [
-      { type: "bar", label: "Belastung", data: s.map((d) => d.load || null), backgroundColor: css("--fatigue"), yAxisID: "y", order: 3 },
-      { type: "line", label: "Ruhepuls", data: s.map((d) => P.days[d.date]?.rhr ?? null), borderColor: css("--neg"), borderWidth: 2, pointRadius: 2, spanGaps: true, tension: .25, yAxisID: "y2", order: 1 },
-      { type: "line", label: "Basiswert", data: s.map((d) => baseline(P.days, d.date, "rhr")?.m ?? null), borderColor: css("--muted"), borderDash: [5, 4], borderWidth: 1, pointRadius: 0, spanGaps: true, yAxisID: "y2", order: 2 },
-    ] },
-    options: baseOpts({ scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { title: ax("Belastung (TRIMP)"), beginAtZero: true }, y2: { position: "right", grid: { display: false }, title: ax("Ruhepuls (bpm)") } } }) });
+  const xd = { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 8 } };
+  mk("cDaily", { type: "bar", data: { labels, datasets: [{ label: "Belastung", data: s.map((d) => d.load || null), backgroundColor: css("--fatigue") }] },
+    options: baseOpts({ plugins: { legend: { display: false } }, scales: { x: { ...xd, title: { display: false } }, y: { title: ax("Belastung (TRIMP)"), beginAtZero: true } } }) });
+  mk("cDaily2", { type: "line", data: { labels, datasets: [
+      { label: "Ruhepuls", data: s.map((d) => P.days[d.date]?.rhr ?? null), borderColor: css("--ink"), borderWidth: 2, pointRadius: 2, spanGaps: true, tension: .25 },
+      { label: "Basiswert", data: s.map((d) => baseline(P.days, d.date, "rhr")?.m ?? null), borderColor: css("--muted"), borderDash: [5, 4], borderWidth: 1, pointRadius: 0, spanGaps: true },
+    ] }, options: baseOpts({ scales: { x: xd, y: { title: ax("Ruhepuls (bpm)") } } }) });
   const rc = I.rec, ctrl = mean(rc.ctrl);
   mk("cRecovery", { data: { labels: ["1. Nacht", "2. Nacht", "3. Nacht"].map((l, i) => `${l} (${rc.hard[i].length})`), datasets: [
       { type: "bar", label: "Nach hartem Tag", data: rc.hard.map((a) => mean(a)), backgroundColor: css("--neg") },

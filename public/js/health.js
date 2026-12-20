@@ -11,7 +11,7 @@ const WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const wdIdx = (date) => (new Date(date + "T12:00:00").getDay() + 6) % 7;
 const lastN = (n, end = today()) => Array.from({ length: n }, (_, i) => addDays(end, i - n + 1));
 const vbase = (key, date, win = 30) => { // Basiswert aus Vitalwerten
-  const vals = []; for (let i = 1; i <= win; i++) { const v = HEALTH.vitals[addDays(date, -i)]?.[key]; if (v != null) vals.push(v); }
+  const vals = []; for (let i = 1; i <= win; i++) { const dt = addDays(date, -i); if (SICK.has(dt)) continue; const v = HEALTH.vitals[dt]?.[key]; if (v != null) vals.push(v); }
   if (vals.length < 7) return null;
   const m = median(vals); return { m, spread: Math.max(key === "hrv" ? 3 : key === "tempDelta" ? .15 : 1, 1.4826 * median(vals.map((v) => Math.abs(v - m)))), n: vals.length };
 };
@@ -19,7 +19,7 @@ const vbase = (key, date, win = 30) => { // Basiswert aus Vitalwerten
 // ---------- Analytik ----------
 function healthAnalysis() {
   const days = HEALTH.days, vit = HEALTH.vitals, hrd = HEALTH.hrday, t = today();
-  const dates = Object.keys(days).sort();
+  const dates = Object.keys(days).filter((d) => !SICK.has(d)).sort(); // Krankheitstage nicht in Zusammenhänge
   const nights = dates.filter((d) => days[d].sleepMin);
   const recent = (n) => nights.filter((d) => d > addDays(t, -n));
 
@@ -58,7 +58,7 @@ function healthAnalysis() {
       if (dev <= 30) { reg.push(sc); regR.push(dr); } else if (dev >= 60) { irr.push(sc); irrR.push(dr); }
     }
     const w = welch(reg, irr, 4), wr = welch(irrR, regR, 4);
-    if (w) add({ area: "schlaf", cls: Math.abs(w.t) >= 2 ? "solid" : "", title: "Regelmäßige Schlafenszeit",
+    if (w && Math.abs(w.diff) >= 1) add({ area: "schlaf", cls: Math.abs(w.t) >= 2 ? "solid" : "", title: "Regelmäßige Schlafenszeit",
       text: `Gehst du höchstens 30 Minuten abweichend von deiner üblichen Zeit ins Bett, liegt dein Schlafscore im Schnitt ${nf(Math.abs(w.diff))} Punkte ${w.diff >= 0 ? "höher" : "niedriger"} als bei mehr als einer Stunde Abweichung.${wr && wr.diff > .5 ? ` Der Ruhepuls am Morgen ist nach unregelmäßigen Nächten ${nf(wr.diff, 1)} bpm höher.` : ""}`,
       meta: `${strength(w)}, ${w.na} regelmäßige gegen ${w.nb} unregelmäßige Nächte` });
   }
@@ -79,7 +79,7 @@ function healthAnalysis() {
       (def >= 90 ? hi : def <= 20 ? lo : []).push(days[d].rhr - b.m);
     }
     const w = welch(hi, lo, 5);
-    if (w) add({ area: "schlaf", cls: w.t >= 2 ? "solid" : "", title: "Schlafdefizit und Erholung",
+    if (w && Math.abs(w.diff) >= .5) add({ area: "schlaf", cls: w.t >= 2 ? "solid" : "", title: "Schlafdefizit und Erholung",
       text: `Fehlen dir in drei Nächten zusammen mindestens 90 Minuten zum Bedarf, liegt dein Ruhepuls ${nf(Math.abs(w.diff), 1)} bpm ${w.diff >= 0 ? "höher" : "niedriger"} als nach ausreichend Schlaf.`,
       meta: `${strength(w)}, ${w.na} gegen ${w.nb} Tage, Bedarf ${fmtH(need)}` });
   }
@@ -93,7 +93,7 @@ function healthAnalysis() {
       if (h >= 19) { late.push(n.sleepScore); lateD.push(deepShare); } else if (h < 17) { early.push(n.sleepScore); earlyD.push(deepShare); }
     }
     const w = welch(early, late, 3), wd = welch(earlyD, lateD, 3);
-    if (w) add({ area: "schlaf", cls: Math.abs(w.t) >= 2 ? "solid" : "", title: "Später Sport und Schlaf",
+    if (w && Math.abs(w.diff) >= 1) add({ area: "schlaf", cls: Math.abs(w.t) >= 2 ? "solid" : "", title: "Später Sport und Schlaf",
       text: `Nach harten Einheiten ab 19 Uhr liegt dein Schlafscore ${nf(Math.abs(w.diff))} Punkte ${w.diff >= 0 ? "niedriger" : "höher"} als nach harten Einheiten vor 17 Uhr${wd ? `, der Tiefschlafanteil ${nf(Math.abs(wd.diff), 1)} Prozentpunkte ${wd.diff >= 0 ? "niedriger" : "höher"}` : ""}.`,
       meta: `${strength(w)}, ${w.nb} späte gegen ${w.na} frühe harte Einheiten` });
   }
@@ -104,20 +104,21 @@ function healthAnalysis() {
     const hi = stepDays.filter((d) => days[d].steps >= q3).map((d) => days[addDays(d, 1)].sleepScore);
     const lo = stepDays.filter((d) => days[d].steps <= q1).map((d) => days[addDays(d, 1)].sleepScore);
     const w = q3 > q1 * 1.3 ? welch(hi, lo, 6) : null;
-    if (w) add({ area: "schlaf", cls: Math.abs(w.t) >= 2 ? "solid" : "", title: "Aktive Tage und Schlaf",
+    if (w && Math.abs(w.diff) >= 1) add({ area: "schlaf", cls: Math.abs(w.t) >= 2 ? "solid" : "", title: "Aktive Tage und Schlaf",
       text: `Nach Tagen mit mehr als ${nf(q3)} Schritten liegt dein Schlafscore ${nf(Math.abs(w.diff))} Punkte ${w.diff >= 0 ? "höher" : "niedriger"} als nach Tagen unter ${nf(q1)} Schritten.`,
       meta: `${strength(w)}, ${w.na} aktive gegen ${w.nb} ruhige Tage` });
   }
   // 6) Stress am Abend -> Nacht
-  const stressDays = Object.keys(vit).filter((d) => vit[d].stressEve != null && days[addDays(d, 1)]?.sleepMin).slice(-180);
+  const stressDays = Object.keys(vit).filter((d) => !SICK.has(d) && vit[d].stressEve != null && days[addDays(d, 1)]?.sleepMin).slice(-180);
   if (stressDays.length >= 20) {
     const m = median(stressDays.map((d) => vit[d].stressEve));
     const hi = stressDays.filter((d) => vit[d].stressEve > m + 5), lo = stressDays.filter((d) => vit[d].stressEve < m - 5);
     const f = (arr, k) => arr.map((d) => days[addDays(d, 1)][k]);
     const w = welch(f(lo, "deepMin"), f(hi, "deepMin"), 5), ws = welch(f(lo, "sleepScore"), f(hi, "sleepScore"), 5);
-    if (w) add({ area: "koerper", cls: Math.abs(w.t) >= 2 ? "solid" : "", title: "Stress am Abend",
-      text: `An Abenden mit erhöhtem Stress (über ${nf(m + 5)}) hast du in der Nacht ${nf(Math.abs(w.diff))} min ${w.diff >= 0 ? "weniger" : "mehr"} Tiefschlaf${ws ? ` und ${nf(Math.abs(ws.diff))} Punkte ${ws.diff >= 0 ? "weniger" : "mehr"} Schlafscore` : ""} als an ruhigen Abenden.`,
-      meta: `${strength(w)}, ${w.nb} stressige gegen ${w.na} ruhige Abende` });
+    const okD = w && Math.abs(w.diff) >= 3, okS = ws && Math.abs(ws.diff) >= 1;
+    if (okD || okS) add({ area: "koerper", cls: Math.abs((okD ? w : ws).t) >= 2 ? "solid" : "", title: "Stress am Abend",
+      text: `An Abenden mit erhöhtem Stress (über ${nf(m + 5)}) hast du in der Nacht ${[okD ? `${nf(Math.abs(w.diff))} min ${w.diff >= 0 ? "weniger" : "mehr"} Tiefschlaf` : "", okS ? `${nf(Math.abs(ws.diff))} Punkte ${ws.diff >= 0 ? "weniger" : "mehr"} Schlafscore` : ""].filter(Boolean).join(" und ")} als an ruhigen Abenden.`,
+      meta: `${strength(okD ? w : ws)}, ${(okD ? w : ws).nb} stressige gegen ${(okD ? w : ws).na} ruhige Abende` });
   }
   // 7) HRV-Trend
   const hrvDates = Object.keys(vit).filter((d) => vit[d].hrv).sort();
@@ -130,13 +131,13 @@ function healthAnalysis() {
         meta: `${hrvDates.filter((d) => d > addDays(t, -7)).length} Nächte gegen ${hrvDates.filter((d) => d > addDays(t, -42) && d <= addDays(t, -7)).length} Nächte` }); }
   }
 
-  // Infekt-Frühwarnung: mindestens zwei Signale gleichzeitig
-  const ref = [t, addDays(t, -1)].find((d) => days[d]?.rhr || vit[d]) || t;
+  // Infekt-Frühwarnung: mindestens zwei Signale gleichzeitig, Schwellen persönlich angepasst (infTh)
+  const ref = [t, addDays(t, -1)].find((d) => days[d]?.rhr || vit[d]) || t, th = infTh();
   const signals = [];
   const br = baseline(days, ref, "rhr");
-  if (days[ref]?.rhr && br && days[ref].rhr - br.m >= Math.max(3, 1.5 * br.spread)) signals.push(`Ruhepuls ${sg(days[ref].rhr - br.m)} bpm`);
-  const td = vit[ref]?.tempDelta; if (td != null && td >= .3) signals.push(`Hauttemperatur +${nf(td, 1)} °C`);
-  const bh = vbase("hrv", ref); if (vit[ref]?.hrv && bh && vit[ref].hrv <= bh.m - 1.5 * bh.spread) signals.push(`HRV ${sg(vit[ref].hrv - bh.m)} ms`);
+  if (days[ref]?.rhr && br && days[ref].rhr - br.m >= Math.max(th.rhrMin, th.rhrK * br.spread)) signals.push(`Ruhepuls ${sg(days[ref].rhr - br.m)} bpm`);
+  const td = vit[ref]?.tempDelta; if (td != null && td >= th.temp) signals.push(`Hauttemperatur +${nf(td, 1)} °C`);
+  const bh = vbase("hrv", ref); if (vit[ref]?.hrv && bh && vit[ref].hrv <= bh.m - th.hrvK * bh.spread) signals.push(`HRV ${sg(vit[ref].hrv - bh.m)} ms`);
   const sl = days[ref]?.sleepMin, bs = baseline(days, ref, "sleepMin"); if (sl && bs && sl - bs.m <= -60) signals.push("kurze Nacht");
   const infection = signals.filter((s) => !s.includes("Nacht")).length >= 2 ? signals : null;
 
@@ -171,17 +172,33 @@ function recoveryStatus() {
   }
   if (R?.last) { if (R.last.tsb < -30) { score -= 1; reasons.push(["neg", "Hohe Trainingsermüdung"]); } else if (R.acwr > 1.5) { score -= 1; reasons.push(["neg", "Belastungssprung im Training"]); } }
   const level = !n ? null : score >= .5 ? 3 : score > -1 ? 2 : score > -2.5 ? 1 : 0;
-  const states = [["Erholung zuerst", "Mehrere Körpersignale sind deutlich negativ. Heute schonen und früh schlafen."], ["Angeschlagen", "Die Erholung ist nicht vollständig. Nur leichte Belastung."], ["Normal erholt", "Keine Auffälligkeiten."], ["Gut erholt", "Die Erholungswerte liegen über deinem Durchschnitt."]];
-  return { level, state: level == null ? ["Noch keine Daten", "Sobald Schlaf und Ruhepuls synchronisiert sind, erscheint hier dein Status."] : states[level], reasons, ref };
+  return { level, reasons, ref };
 }
 
-// Die Gesundheitslage wirkt auf die Trainingsempfehlung: der schwächere Status zählt
-function applyRecoveryToTraining(rs) {
-  if (!R || rs.level == null || rs.level >= R.level) return;
-  R.level = rs.level;
-  R.state = [["Ruhetag", "Mehrere Erholungssignale sind negativ."], ["Locker bleiben", "Heute nur Z1–Z2 oder kurz."], ["Normal trainieren", "Geplantes Training ist okay."], ["Bereit für hart", "Gute Voraussetzungen für eine Qualitätseinheit."]][rs.level];
-  // nur Signale ergänzen, die die Trainingsbereitschaft nicht schon kennt (HRV, Temperatur, Defizit)
-  for (const r of rs.reasons) if (r[0] === "neg" && /HRV|Hauttemperatur|Defizit/.test(r[1])) R.reasons.push(r);
+// Eine Tagesbewertung für Heute und Training: Körpersignale und Trainingsbelastung, der schwächere Wert zählt.
+// Krank gemeldet setzt die Bewertung auf "Erholung zuerst".
+const STATES = [
+  ["Erholung zuerst", "Mehrere Signale sind deutlich negativ. Heute kein Training, höchstens ein Spaziergang, früh schlafen."],
+  ["Locker bleiben", "Die Erholung ist nicht vollständig. Heute nur locker (Z1–Z2) oder kurz."],
+  ["Normal erholt", "Keine Auffälligkeiten. Geplantes Training ist okay."],
+  ["Gut erholt", "Die Erholungswerte liegen über deinem Durchschnitt. Gute Voraussetzungen für eine harte Einheit."],
+];
+let STATUS = null;
+function dayStatus() {
+  const rs = recoveryStatus(), t = today(), cday = HEALTH.checkins?.day || {};
+  let level = rs.level, reasons = [...rs.reasons];
+  if (R) {
+    level = level == null ? R.level : Math.min(level, R.level);
+    if (rs.level == null) reasons = [...R.reasons];
+    else for (const r of R.reasons) if (/^Frisch|^Produktive/.test(r[1])) reasons.push(r);
+  }
+  const sick = cday[t]?.value === 2 || (cday[addDays(t, -1)]?.value === 2 && !cday[t]);
+  if (sick) { level = 0; reasons.unshift(["neg", "Als krank eingetragen"]); }
+  let state = level == null ? ["Noch keine Daten", "Sobald Schlaf und Ruhepuls synchronisiert sind, erscheint hier deine Bewertung."] : [...STATES[level]];
+  if (sick) state[1] = "Du hast dich krank gemeldet. Kein Training, bis du dich wieder fit fühlst.";
+  const done = P?.ws?.filter((w) => w.date === t) || [];
+  if (done.length && level != null) state[1] = `Heute schon trainiert (${done.map((w) => `${SPORTS[w.sport].label} ${fmtDur(w.durationSec)}`).join(", ")}). Jetzt steht die Erholung im Vordergrund.`;
+  return { level, state, reasons, ref: rs.ref, sick };
 }
 
 // ---------- Gemeinsame Bausteine ----------
@@ -195,20 +212,24 @@ const bandSets = (band, color) => [
 ];
 const hideLo = { labels: { boxWidth: 10, boxHeight: 10, font: { size: 11 }, filter: (i) => !i.text.startsWith("_") }, position: "bottom" };
 const hasAny = (key) => Object.values(HEALTH.vitals).some((v) => v[key] != null);
+// Alle Erkenntnisse aus Gesundheit und Training, Warnungen und belastbare zuerst
+const allInsights = () => [...(H?.insights || []), ...(I?.out || []).map((x) => ({ area: "training", ...x }))]
+  .sort((a, b) => (b.cls === "warn") - (a.cls === "warn") || (b.cls === "solid") - (a.cls === "solid"));
+const moreLink = (area, label) => `<p class="note"><a href="#erkenntnisse">${label} im Reiter Erkenntnisse</a> (${nf(allInsights().filter((x) => x.area === area).length)})</p>`;
 
 // ---------- Heute ----------
 function viewHome() {
-  const rs = recoveryStatus(), t = today(), d = HEALTH.days, v = HEALTH.vitals;
+  const rs = STATUS || dayStatus(), t = today(), d = HEALTH.days, v = HEALTH.vitals;
   const ref = rs.ref || t, day = d[ref] || {}, vt = v[ref] || {};
   const br = baseline(d, ref, "rhr"), bh = vbase("hrv", ref);
   const y = d[addDays(t, -1)] || {};
   const s = REC?.s;
-  const all = [...(H?.insights || []), ...(I?.out || [])].sort((a, b) => (b.cls === "warn") - (a.cls === "warn") || (b.cls === "solid") - (a.cls === "solid"));
+  const all = allInsights();
   const week = lastN(7).reverse();
   const loadOf = (dt) => P?.byDate?.[dt]?.load;
   const diaryFirst = diaryOpen() && new Date().getHours() >= 18; // abends steht die offene Frage oben
   document.getElementById("view").innerHTML = `
-  ${H?.infection ? `<div class="alert"><b>Mögliches Infekt-Signal</b>${H.infection.join(", ")}. Mehrere Erholungswerte weichen gleichzeitig ab. Heute kein hartes Training, viel trinken, früh schlafen.</div>` : ""}
+  ${H?.infection ? `<div class="alert"><b>Mögliches Infekt-Signal</b>${H.infection.join(", ")}. Mehrere Körperwerte weichen gleichzeitig von deinem Normalbereich ab. Heute kein hartes Training, viel trinken, früh schlafen.${feelHtml()}</div>` : ""}
   <div class="heute">
     <section>
       <div class="state">${rs.state[0]}</div>
@@ -223,30 +244,31 @@ function viewHome() {
       ${rs.ref && rs.ref !== t ? `<p class="note">Werte vom ${fmtDate(rs.ref)}, die Uhr hat heute noch nicht synchronisiert.</p>` : ""}
     </section>
     <section>
-      ${checkPanelHtml()}
-      ${diaryFirst ? diaryPanelHtml() : ""}
+      ${diaryFirst ? diaryPanelHtml(true) : ""}
       ${s ? `<div class="panel"${diaryFirst ? ` style="margin-top:10px"` : ""}><p class="kicker">Training heute</p>
         <div class="session" style="border-left-color:var(${s.color})"><div class="what">${s.what}</div><p class="how">${s.how}</p></div>
         <p class="note"><a href="#training">Begründung und Ausblick im Bereich Training</a></p></div>` : ""}
+      ${checkPanelHtml()}
+      ${diaryFirst ? "" : diaryPanelHtml()}
       ${H?.bedtime != null ? `<div class="panel" style="margin-top:10px"><p class="kicker">Heute Abend</p>
         <div class="what" style="font-family:var(--display);font-size:1.9rem;font-weight:700">Licht aus um ${fmtClock2(H.bedtime)}</div>
         <p class="note">Damit erreichst du deinen Schlafbedarf von ${fmtH(H.need)} bis zu deiner üblichen Aufwachzeit (${fmtClock2(H.wakeWork)}).${H.debt > 60 ? ` Wegen ${fmtH(H.debt)} Schlafdefizit der Woche 30 min früher.` : ""}</p></div>` : ""}
-      ${diaryFirst ? "" : diaryPanelHtml()}
     </section>
   </div>
   <section>
     <div class="sechead"><h2>Letzte 7 Tage</h2></div>
     <div class="panel tablewrap"><table>
-      <thead><tr><th>Tag</th><th class="num">Schlaf</th><th class="num">Score</th><th class="num">Ruhepuls</th>${hasAny("hrv") ? `<th class="num">HRV</th>` : ""}<th class="num">Schritte</th>${P?.ws?.length ? `<th class="num">Training</th>` : ""}</tr></thead>
+      <thead><tr><th>Tag</th><th class="num">Schlaf</th><th class="num">Score</th><th class="num">Ruhepuls</th>${hasAny("hrv") ? `<th class="num">HRV</th>` : ""}<th class="num">Schritte</th>${P?.ws?.length ? `<th class="num">${term("load", "Belastung")}</th>` : ""}</tr></thead>
       <tbody>${week.map((dt) => { const x = d[dt] || {}, w = v[dt] || {}; return `<tr><td>${fmtDate(dt, { weekday: "short", day: "2-digit", month: "2-digit" })}</td><td class="num">${fmtH(x.sleepMin)}</td><td class="num">${x.sleepScore ?? "–"}</td><td class="num">${x.rhr ?? "–"}</td>${hasAny("hrv") ? `<td class="num">${w.hrv ? nf(w.hrv) : "–"}</td>` : ""}<td class="num">${x.steps ? nf(x.steps) : "–"}</td>${P?.ws?.length ? `<td class="num">${loadOf(dt) ? nf(loadOf(dt)) : "–"}</td>` : ""}</tr>`; }).join("")}</tbody>
-    </table><p class="note">Schlaf und Ruhepuls gehören zum Morgen nach der Nacht. Training = Belastungspunkte des Tages.</p></div>
+    </table><p class="note">Schlaf, Ruhepuls und HRV gehören zum Morgen nach der Nacht. Belastung = Trainingspunkte des Tages.</p></div>
   </section>
   <section>
     <div class="sechead"><h2>Wichtigste Erkenntnisse</h2></div>
     ${insightsHtml(all.slice(0, 3))}
-    ${all.length > 3 ? `<details class="more"><summary>Alle ${all.length} Erkenntnisse</summary>${insightsHtml(all.slice(3))}</details>` : ""}
+    ${all.length > 3 ? `<p class="note"><a href="#erkenntnisse">Alle ${all.length} Erkenntnisse, Alkohol und Infekt-Check im Reiter Erkenntnisse</a></p>` : ""}
   </section>`;
   bindDiary();
+  bindCheck();
 }
 
 // ---------- Schlaf ----------
@@ -276,11 +298,12 @@ function viewSleep() {
     </div>
     <div class="chartbox" style="margin-top:12px"><canvas id="cDebt"></canvas></div>
   </section>
-  <section><div class="sechead"><h2>Dauer und Qualität</h2></div><p class="lead">Letzte 60 Nächte. Gestrichelt: dein geschätzter Bedarf.</p><div class="chartbox tall"><canvas id="cSleepDur"></canvas></div></section>
+  <section><div class="sechead"><h2>Dauer und Schlafphasen</h2></div><p class="lead">Letzte 60 Nächte. Gestrichelt: dein geschätzter Bedarf.</p><div class="chartbox"><canvas id="cSleepDur"></canvas></div>
+    <h3 style="margin-top:18px">Schlafscore</h3><p class="lead">Dieselben Nächte, Skala 0–100.</p><div class="chartbox short"><canvas id="cSleepScore"></canvas></div></section>
   <section><div class="sechead"><h2>Schlafrhythmus</h2></div><p class="lead">Jeder Balken reicht vom Einschlafen bis zum Aufwachen. Orange: Nächte vor Wochenendtagen.</p><div class="chartbox tall"><canvas id="cRhythm"></canvas></div></section>
   <section><div class="sechead"><h2>Nach Wochentag</h2></div><p class="lead">Median der letzten 90 Nächte, Wochentag = Morgen nach der Nacht.</p><div class="panel tablewrap"><table id="tWd"></table></div></section>
   <section><div class="sechead"><h2>Schlafphasen im Verlauf</h2></div><p class="lead">Anteil von Tief- und REM-Schlaf, gleitender 7-Tage-Schnitt.</p><div class="chartbox"><canvas id="cPhases"></canvas></div></section>
-  <section><div class="sechead"><h2>Zusammenhänge</h2></div>${insightsHtml((H.insights || []).filter((x) => x.area === "schlaf"))}</section>`;
+  <section><div class="sechead"><h2>Zusammenhänge</h2></div>${moreLink("schlaf", "Was deinen Schlaf beeinflusst, steht")}</section>`;
 
   // Defizit-Verlauf
   const d14 = lastN(14);
@@ -295,10 +318,11 @@ function viewSleep() {
       { type: "bar", label: "REM", data: sm("remMin"), backgroundColor: css("--z2"), stack: "s", yAxisID: "y", order: 3 },
       { type: "bar", label: "Leicht", data: light, backgroundColor: css("--z1"), stack: "s", yAxisID: "y", order: 3 },
       { type: "line", label: "Bedarf", data: s60.map(() => H.need / 60), borderColor: css("--ink"), borderDash: [5, 4], borderWidth: 1, pointRadius: 0, yAxisID: "y", order: 1 },
-      { type: "line", label: "Schlafscore", data: s60.map((x) => d[x]?.sleepScore ?? null), borderColor: css("--fatigue"), borderWidth: 2, pointRadius: 1.5, spanGaps: true, yAxisID: "y2", order: 2 },
     ] },
-    options: baseOpts({ scales: { x: { stacked: true, title: ax("Morgen nach der Nacht"), grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { stacked: true, title: ax("Schlaf (Stunden)") }, y2: { position: "right", min: 0, max: 100, grid: { display: false }, title: ax("Schlafscore") } },
-      plugins: { legend: legendBottom, tooltip: { callbacks: { label: (c) => c.dataset.yAxisID === "y2" ? `Score ${c.parsed.y}` : `${c.dataset.label}: ${fmtH(c.parsed.y * 60)}` } } } }) });
+    options: baseOpts({ scales: { x: { stacked: true, title: ax("Morgen nach der Nacht"), grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { stacked: true, title: ax("Schlaf (Stunden)") } },
+      plugins: { legend: legendBottom, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmtH(c.parsed.y * 60)}` } } } }) });
+  mk("cSleepScore", { type: "line", data: { labels: s60.map((x) => fmtDate(x)), datasets: [{ label: "Schlafscore", data: s60.map((x) => d[x]?.sleepScore ?? null), borderColor: css("--ink"), borderWidth: 2, pointRadius: 1.5, spanGaps: true, tension: .25 }] },
+    options: baseOpts({ plugins: { legend: { display: false } }, scales: { x: { title: ax("Morgen nach der Nacht"), grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { title: ax("Score"), suggestedMin: 40, max: 100 } } }) });
   // Rhythmus: schwebende Balken Einschlafen bis Aufwachen
   const r30 = lastN(42).filter((x) => d[x]?.bed && d[x]?.wake);
   if (r30.length) mk("cRhythm", { type: "bar", data: { labels: r30.map((x) => fmtDate(x, { weekday: "short", day: "2-digit", month: "2-digit" })), datasets: [{ label: "Im Bett", data: r30.map((x) => { const b = bedH(d[x].bed); let w = clockH(d[x].wake); if (w + 24 <= b + 1) w += 48; else w += 24; return [b, w]; }), backgroundColor: r30.map((x) => isFree(x) ? css("--fatigue") : css("--z2")), borderRadius: 3 }] },
@@ -340,11 +364,11 @@ function viewBody() {
   const br = baseline(d, ref, "rhr"), bh = vbase("hrv", ref);
   const cards = [
     metricCard(d[ref]?.rhr ?? "–", "Ruhepuls (bpm)", deltaTxt(d[ref]?.rhr, br, "bpm", 0, true)),
-    hasAny("hrv") ? metricCard(v[ref]?.hrv ? nf(v[ref].hrv) : "–", "HRV nachts (ms)", deltaTxt(v[ref]?.hrv, bh, "ms")) : "",
+    hasAny("hrv") ? metricCard(v[ref]?.hrv ? nf(v[ref].hrv) : "–", term("hrv", "HRV nachts (ms)"), deltaTxt(v[ref]?.hrv, bh, "ms")) : "",
     hasAny("tempDelta") ? metricCard(v[ref]?.tempDelta != null ? `${sg(v[ref].tempDelta, 1)} °C` : "–", "Hauttemperatur", "Abweichung zur eigenen Basis") : "",
     hasAny("spo2") ? metricCard(v[ref]?.spo2 ? `${v[ref].spo2} %` : "–", "SpO₂", v[ref]?.odi != null ? `ODI ${nf(v[ref].odi, 1)}` : "") : "",
     hasAny("stressAvg") ? metricCard(v[ref]?.stressAvg ?? "–", "Stress Ø", v[ref]?.stressMax ? `max ${v[ref].stressMax}` : "") : "",
-    hasAny("readiness") ? metricCard(v[ref]?.readiness ?? "–", "Readiness (Zepp)", "") : "",
+    hasAny("readiness") ? metricCard(v[ref]?.readiness ?? "–", term("readiness", "Readiness (Zepp)"), "") : "",
     hasAny("pai") ? metricCard(v[ref]?.paiTotal != null ? nf(v[ref].paiTotal) : "–", "PAI (7 Tage)", "") : "",
   ].filter(Boolean);
   const missing = ["hrv", "tempDelta", "spo2", "stressAvg"].filter((k) => !hasAny(k));
@@ -353,17 +377,15 @@ function viewBody() {
     <div class="cards3">${cards.join("")}</div>
     ${missing.length === 4 ? `<p class="note">HRV, Hauttemperatur, SpO₂ und Stress hat die Zepp-Cloud bisher nicht geliefert. Sie erscheinen automatisch, sobald der Sync sie findet.</p>` : ""}
   </section>
-  <section><div class="sechead"><h2>Ruhepuls</h2></div><p class="lead">Nacht-Ruhepuls der letzten 90 Tage. Das Band ist dein persönlicher Normalbereich (30-Tage-Median ± typische Schwankung).</p><div class="chartbox"><canvas id="cRhr"></canvas></div></section>
+  <section><div class="sechead"><h2>Ruhepuls</h2></div><p class="lead">Nacht-Ruhepuls der letzten 90 Tage. Das Band ist dein persönlicher Normalbereich (30-Tage-Median ± typische Schwankung). Krankheitstage und die 3 Tage danach zählen nicht dazu.</p><div class="chartbox"><canvas id="cRhr"></canvas></div></section>
   ${hasAny("hrv") ? `<section><div class="sechead"><h2>HRV</h2></div><p class="lead">Herzfrequenzvariabilität im Schlaf. Höher ist besser erholt, wichtig ist die Abweichung vom eigenen Band.</p><div class="chartbox"><canvas id="cHrv"></canvas></div></section>` : ""}
-  ${hasAny("tempDelta") ? `<section><div class="sechead"><h2>Hauttemperatur</h2></div><p class="lead">Abweichung von deiner Basis. Ab +0,3 °C zusammen mit erhöhtem Ruhepuls ein frühes Infektsignal.</p><div class="chartbox"><canvas id="cTemp"></canvas></div></section>` : ""}
+  ${hasAny("tempDelta") ? `<section><div class="sechead"><h2>Hauttemperatur</h2></div><p class="lead">Abweichung von deiner Basis. Ab ${sg(infTh().temp, 2)} °C zusammen mit einem zweiten Signal ein frühes Infektsignal.</p><div class="chartbox"><canvas id="cTemp"></canvas></div></section>` : ""}
   ${hasAny("spo2") ? `<section><div class="sechead"><h2>Sauerstoffsättigung</h2></div><div class="chartbox"><canvas id="cSpo2"></canvas></div></section>` : ""}
   ${hasAny("stressAvg") ? `<section><div class="sechead"><h2>Stress</h2></div><p class="lead">Tagesmittel und Abendwert (ab 18 Uhr), Skala 0–100.</p><div class="chartbox"><canvas id="cStress"></canvas></div></section>` : ""}
   <section><div class="sechead"><h2>Tagespuls</h2></div><p class="lead">Puls nach Uhrzeit: gestern gegen deinen Median der letzten 30 Tage.</p><div class="chartbox"><canvas id="cHrDay"></canvas></div></section>
-  <section><div class="sechead"><h2>Bewegung im Alltag</h2></div><p class="lead">Schritte je Tag und Minuten mit Puls ab 100 bpm, letzte 30 Tage.</p><div class="chartbox"><canvas id="cSteps"></canvas></div></section>
-  <section><div class="sechead"><h2>Zusammenhänge</h2></div>${insightsHtml((H.insights || []).filter((x) => x.area === "koerper"))}</section>
-  <section><div class="sechead"><h2>Infekt-Warnung im Check</h2></div>${infectionCheckHtml()}</section>
-  <section><div class="sechead"><h2>Alkohol und Erholung</h2></div>${alcoholHtml()}</section>`;
-  bindAlcoholUpload();
+  <section><div class="sechead"><h2>Bewegung im Alltag</h2></div><p class="lead">Schritte je Tag, letzte 30 Tage.</p><div class="chartbox short"><canvas id="cSteps"></canvas></div>
+    <h3 style="margin-top:18px">Aktive Minuten</h3><p class="lead">Minuten je Tag mit Puls ab 100 bpm, gleiche Tage.</p><div class="chartbox short"><canvas id="cActive"></canvas></div></section>
+  <section><div class="sechead"><h2>Zusammenhänge</h2></div>${moreLink("koerper", "Stress, HRV-Trend, Alkohol und Infekt-Check stehen")}</section>`;
 
   const d90 = lastN(90), lab = d90.map((x) => fmtDate(x));
   const rb = bandOf(d90, (x) => baseline(d, x, "rhr"));
@@ -375,7 +397,7 @@ function viewBody() {
       { type: "line", label: "HRV", data: hv, borderColor: css("--ride"), borderWidth: 1, pointRadius: 2, spanGaps: true, order: 2 },
       { type: "line", label: "7-Tage-Schnitt", data: hv.map((_, i) => mean(hv.slice(Math.max(0, i - 6), i + 1))), borderColor: css("--ink"), borderWidth: 2, pointRadius: 0, spanGaps: true, tension: .3, order: 1 }] },
       options: baseOpts({ plugins: { legend: hideLo }, scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 7 } }, y: { title: ax("HRV (ms)") } } }) }); }
-  if (hasAny("tempDelta")) mk("cTemp", { type: "bar", data: { labels: lab, datasets: [{ label: "Abweichung", data: d90.map((x) => v[x]?.tempDelta ?? null), backgroundColor: d90.map((x) => (v[x]?.tempDelta ?? 0) >= .3 ? css("--neg") : css("--z2")) }] },
+  if (hasAny("tempDelta")) mk("cTemp", { type: "bar", data: { labels: lab, datasets: [{ label: "Abweichung", data: d90.map((x) => v[x]?.tempDelta ?? null), backgroundColor: d90.map((x) => (v[x]?.tempDelta ?? 0) >= infTh().temp ? css("--neg") : css("--z2")) }] },
     options: baseOpts({ plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${sg(c.parsed.y, 2)} °C` } } }, scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 7 } }, y: { title: ax("Abweichung (°C)"), ticks: { callback: (x) => sg(x, 1) } } } }) });
   if (hasAny("spo2")) mk("cSpo2", { type: "line", data: { labels: lab, datasets: [{ label: "SpO₂", data: d90.map((x) => v[x]?.spo2 ?? null), borderColor: css("--run"), borderWidth: 2, pointRadius: 2, spanGaps: true }] },
     options: baseOpts({ plugins: { legend: { display: false } }, scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 7 } }, y: { suggestedMin: 90, max: 100, title: ax("SpO₂ (%)") } } }) });
@@ -394,10 +416,29 @@ function viewBody() {
       options: baseOpts({ scales: { x: { title: ax("Uhrzeit"), grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { title: ax("Puls (bpm, Stundenmittel)") } } }) });
   } else document.getElementById("cHrDay").parentElement.innerHTML = `<p class="muted">Der Tagespuls wird beim nächsten Sync geladen.</p>`;
   const s30 = lastN(30), act = s30.map((x) => hr[x]?.bins ? Object.entries(hr[x].bins).filter(([b]) => Number(b) >= 100).reduce((s, [, m]) => s + m, 0) : null);
-  mk("cSteps", { data: { labels: s30.map((x) => fmtDate(x)), datasets: [
-      { type: "bar", label: "Schritte", data: s30.map((x) => d[x]?.steps ?? null), backgroundColor: css("--run") + "aa", yAxisID: "y", order: 2 },
-      ...(act.some((x) => x != null) ? [{ type: "line", label: "Minuten ≥ 100 bpm", data: act, borderColor: css("--fatigue"), borderWidth: 2, pointRadius: 2, spanGaps: true, yAxisID: "y2", order: 1 }] : [])] },
-    options: baseOpts({ scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { title: ax("Schritte"), beginAtZero: true }, ...(act.some((x) => x != null) ? { y2: { position: "right", beginAtZero: true, grid: { display: false }, title: ax("Minuten ≥ 100 bpm") } } : {}) } }) });
+  const xs30 = { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 8 } };
+  mk("cSteps", { type: "bar", data: { labels: s30.map((x) => fmtDate(x)), datasets: [{ label: "Schritte", data: s30.map((x) => d[x]?.steps ?? null), backgroundColor: css("--run") + "aa" }] },
+    options: baseOpts({ plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${nf(c.parsed.y)} Schritte` } } }, scales: { x: xs30, y: { title: ax("Schritte"), beginAtZero: true } } }) });
+  if (act.some((x) => x != null)) mk("cActive", { type: "bar", data: { labels: s30.map((x) => fmtDate(x)), datasets: [{ label: "Minuten ≥ 100 bpm", data: act, backgroundColor: css("--fatigue") }] },
+    options: baseOpts({ plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${nf(c.parsed.y)} min ab 100 bpm` } } }, scales: { x: xs30, y: { title: ax("Minuten"), beginAtZero: true } } }) });
+  else document.getElementById("cActive").parentElement.innerHTML = `<p class="muted">Aktive Minuten erscheinen, sobald der Tagespuls geladen ist.</p>`;
+}
+
+// ---------- Erkenntnisse: alle Zusammenhänge an einem Ort ----------
+function viewInsights() {
+  const all = allInsights(), groups = [["schlaf", "Schlaf"], ["koerper", "Körper"], ["training", "Training"]];
+  const parts = [["ins-alk", "Alkohol"], ...groups.map(([k, l]) => [`ins-${k}`, l]), ["ins-infekt", "Infekt-Check"]];
+  document.getElementById("view").innerHTML = `
+  <nav class="subnav" aria-label="Abschnitte">${parts.map(([id, l]) => `<a href="#erkenntnisse" data-jump="${id}">${l}</a>`).join("")}</nav>
+  <p class="lead">Automatisch aus deinen Daten. „Belastbar“: Unterschied mit rund 95 % Sicherheit kein Zufall, sonst Tendenz. Krankheitstage und die 3 Tage danach zählen nicht mit.</p>
+  <section id="ins-alk"><div class="sechead"><h2>Alkohol und Erholung</h2></div>${alcoholHtml()}</section>
+  ${groups.map(([k, l]) => `<section id="ins-${k}"><div class="sechead"><h2>${l}</h2></div>${insightsHtml(all.filter((x) => x.area === k))}</section>`).join("")}
+  <section id="ins-infekt"><div class="sechead"><h2>Infekt-Warnung im Check</h2></div>${infectionCheckHtml()}</section>`;
+  document.querySelectorAll("[data-jump]").forEach((a) => a.onclick = (e) => {
+    e.preventDefault();
+    const el = document.getElementById(a.dataset.jump), top = document.getElementById("appbar").getBoundingClientRect().bottom;
+    window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - top - 12, behavior: "smooth" });
+  });
 }
 
 // ---------- Alkohol (manueller CSV-Import, kein Sync) ----------
@@ -419,58 +460,77 @@ function parseCheckmarks(text) {
 // Verglichen wird die Nacht nach dem Kalendertag (Schlaf und Ruhepuls gehören zum Datum des Aufwachens).
 // better: +1 = höher ist besser, −1 = niedriger ist besser
 const ALC_METRICS = [
-  { key: "rhr", label: "Ruhepuls", unit: "bpm", d: 1, better: -1, get: (n) => { const v = HEALTH.days[n]?.rhr, b = baseline(HEALTH.days, n, "rhr"); return v && b ? v - b.m : null; }, raw: (n) => HEALTH.days[n]?.rhr ?? null },
-  { key: "hrv", label: "HRV nachts", unit: "ms", d: 1, better: 1, get: (n) => { const v = HEALTH.vitals[n]?.hrv, b = vbase("hrv", n); return v && b ? v - b.m : null; }, raw: (n) => HEALTH.vitals[n]?.hrv ?? null },
-  { key: "sleepScore", label: "Schlafscore", unit: "Punkte", d: 0, better: 1, get: (n) => HEALTH.days[n]?.sleepScore ?? null },
-  { key: "deepMin", label: "Tiefschlaf", unit: "min", d: 0, better: 1, get: (n) => HEALTH.days[n]?.deepMin ?? null },
-  { key: "tempDelta", label: "Hauttemperatur", unit: "°C", d: 2, better: -1, get: (n) => HEALTH.vitals[n]?.tempDelta ?? null },
+  { key: "rhr", label: "Ruhepuls", unit: "bpm", d: 1, min: .5, better: -1, get: (n) => { const v = HEALTH.days[n]?.rhr, b = baseline(HEALTH.days, n, "rhr"); return v && b ? v - b.m : null; }, raw: (n) => HEALTH.days[n]?.rhr ?? null },
+  { key: "hrv", label: "HRV nachts", unit: "ms", d: 1, min: 1, better: 1, get: (n) => { const v = HEALTH.vitals[n]?.hrv, b = vbase("hrv", n); return v && b ? v - b.m : null; }, raw: (n) => HEALTH.vitals[n]?.hrv ?? null },
+  { key: "sleepScore", label: "Schlafscore", unit: "Punkte", d: 0, min: 1, better: 1, get: (n) => HEALTH.days[n]?.sleepScore ?? null },
+  { key: "deepMin", label: "Tiefschlaf", unit: "min", d: 0, min: 3, better: 1, get: (n) => HEALTH.days[n]?.deepMin ?? null },
+  { key: "tempDelta", label: "Hauttemperatur", unit: "°C", d: 2, min: .05, better: -1, get: (n) => HEALTH.vitals[n]?.tempDelta ?? null },
 ];
 
-// Vergangenheit aus der CSV, ab Start des Tagebuchs aus der täglichen Abfrage. Tagebuch geht vor.
-// Jede Menge > 0 (auch "kaum") zählt als Tag mit Alkohol, wie in der CSV.
+// Vergangenheit aus der CSV (nur ja/nein), ab Start des Tagebuchs aus der täglichen Abfrage mit Menge. Tagebuch geht vor.
+// a: 1 = Alkohol, 0 = keiner; lvl: 0–3 aus dem Tagebuch, null bei CSV (Menge unbekannt)
 function alcoholDays() {
-  const out = { ...(HEALTH.alcohol || {}) };
-  for (const [d, e] of Object.entries(HEALTH.diary || {})) if (e?.alc != null) out[d] = e.alc > 0 ? 1 : 0;
+  const out = {};
+  for (const [d, v] of Object.entries(HEALTH.alcohol || {})) out[d] = { a: v ? 1 : 0, lvl: v ? null : 0 };
+  for (const [d, e] of Object.entries(HEALTH.diary || {})) if (e?.alc != null) out[d] = { a: e.alc > 0 ? 1 : 0, lvl: e.alc };
   return out;
 }
 
+// Vergleich einer Kennzahl in der Nacht offset Tage nach dem Kalendertag. Krankheitstage zählen nicht.
+// Der Wochenend-Effekt wird herausgerechnet: je Nachtart (vor Arbeitstag / vor freiem Tag) deren Mittelwert abziehen.
+function alcCompare(alc, m, offset, isYes, isNo) {
+  const pts = [];
+  for (const d of Object.keys(alc)) {
+    const n = addDays(d, offset); if (SICK.has(d) || SICK.has(n)) continue;
+    const v = m.get(n); if (v == null || !isFinite(v)) continue;
+    pts.push({ d, free: isFree(n), v, r: (m.raw || m.get)(n) });
+  }
+  const mt = { true: mean(pts.filter((p) => p.free).map((p) => p.v)), false: mean(pts.filter((p) => !p.free).map((p) => p.v)) };
+  const res = (p) => p.v - (mt[p.free] ?? 0);
+  const yes = pts.filter((p) => isYes(p.d)), no = pts.filter((p) => isNo(p.d));
+  return { w: welch(yes.map(res), no.map(res), 5), na: yes.length, nb: no.length, ma: mean(yes.map((p) => p.r)), mb: mean(no.map((p) => p.r)) };
+}
+
+const DOSE = [[1, "Kaum"], [2, "ca. 1,5 l Bier"], [3, "Noch mehr"]];
 function alcoholAnalysis() {
   const alc = alcoholDays(), dates = Object.keys(alc).sort();
   if (!dates.length) return null;
-  const rows = ALC_METRICS.map((m) => {
-    const pts = dates.map((d) => { const n = addDays(d, 1); return { a: alc[d], free: isFree(n), v: m.get(n), r: (m.raw || m.get)(n) }; })
-      .filter((p) => p.v != null && isFinite(p.v));
-    const yes = pts.filter((p) => p.a === 1), no = pts.filter((p) => p.a === 0);
-    if (!pts.length) return { ...m, w: null, na: 0, nb: 0 };
-    // Wochenend-Effekt herausrechnen: je Nachtart (vor Arbeitstag / vor freiem Tag) deren Mittelwert abziehen
-    const mt = { true: mean(pts.filter((p) => p.free).map((p) => p.v)), false: mean(pts.filter((p) => !p.free).map((p) => p.v)) };
-    const res = (p) => p.v - (mt[p.free] ?? 0);
-    const w = welch(yes.map(res), no.map(res), 5);
-    return { ...m, w, na: yes.length, nb: no.length, ma: mean(yes.map((p) => p.r)), mb: mean(no.map((p) => p.r)) };
-  });
-  return { from: dates[0], to: dates.at(-1), n: dates.length, nYes: dates.filter((d) => alc[d] === 1).length, nDiary: Object.values(HEALTH.diary || {}).filter((e) => e?.alc != null).length, rows };
+  const yes = (d) => alc[d].a === 1, no = (d) => alc[d].a === 0;
+  const nextNo = (d) => alc[addDays(d, 1)]?.a === 0; // 2. Nacht: nur wenn am Folgetag kein Alkohol
+  const rows = ALC_METRICS.map((m) => ({ ...m, n1: alcCompare(alc, m, 1, yes, no), n2: alcCompare(alc, m, 2, (d) => yes(d) && nextNo(d), (d) => no(d) && nextNo(d)) }));
+  const doseM = ALC_METRICS.filter((m) => ["rhr", "hrv", "sleepScore"].includes(m.key));
+  const dose = DOSE.map(([lvl, label]) => ({ lvl, label, n: dates.filter((d) => alc[d].lvl === lvl).length,
+    cells: doseM.map((m) => ({ m, c: alcCompare(alc, m, 1, (d) => alc[d].lvl === lvl, no) })) }));
+  return { from: dates[0], to: dates.at(-1), n: dates.length, nYes: dates.filter(yes).length, nDiary: Object.values(HEALTH.diary || {}).filter((e) => e?.alc != null).length, rows, dose, doseM };
+}
+
+// Belastbar: Welch-Test |t| ≥ 2 und ein Unterschied, der überhaupt spürbar ist (Mindestgröße je Kennzahl)
+const isSolid = (w, m) => w && Math.abs(w.t) >= 2 && Math.abs(w.diff) >= (m?.min ?? 0);
+// Unterschied als Zelle: belastbar fett und farbig, Tendenz grau
+function diffCell(m, c) {
+  if (!c.w) return `<td class="num muted small">zu wenig<br>(${c.na} Tage)</td>`;
+  const worse = c.w.diff * m.better < 0, ok = isSolid(c.w, m);
+  return `<td class="num ${ok ? (worse ? "down" : "up") : "muted"}"><span class="nw">${ok ? "<b>" : ""}${sg(c.w.diff, m.d)}&nbsp;${m.unit}${ok ? "</b>" : ""}</span><br><span class="small muted">${ok ? (worse ? "schlechter" : "besser") : "Tendenz"}, ${c.na}/${c.nb}</span></td>`;
 }
 
 function alcoholHtml() {
   const A = alcoholAnalysis();
-  const up = DATA?.demo ? "" : `<p style="margin-top:12px"><label class="btn">CSV importieren<input type="file" id="alcFile" accept=".csv,text/csv" hidden></label> <span class="muted small" id="alcMsg"></span></p>`;
-  const intro = `Neue Tage kommen aus dem Tagebuch im Reiter Heute. Für die Vergangenheit den Checkmarks-Export hochladen (Spalten Date und Value, „NO“ = an dem Kalendertag Alkohol). Verglichen wird jeweils die folgende Nacht.`;
-  if (!A) return `<p class="lead">${intro}</p>${up}`;
+  if (!A) return `<p class="lead">Neue Tage kommen aus dem Tagebuch im Reiter Heute. Ältere Daten lassen sich in den Einstellungen als Checkmarks-CSV importieren.</p>`;
   const fv = (r, x) => x == null ? "–" : r.key === "tempDelta" ? sg(x, 2) : nf(x, r.d);
-  const solid = A.rows.filter((r) => r.w && Math.abs(r.w.t) >= 2 && r.w.diff * r.better < 0);
-  const verdict = solid.length
-    ? `Nach Tagen mit Alkohol belastbar schlechter: ${solid.map((r) => `${r.label} (${sg(r.w.diff, r.d)} ${r.unit})`).join(", ")}.`
-    : A.rows.some((r) => r.w) ? "Bisher kein belastbarer Nachteil in der Nacht nach Tagen mit Alkohol." : "Noch zu wenig Nächte mit Messwerten für einen Vergleich.";
-  const rows = A.rows.map((r) => {
-    if (!r.w) return `<tr><td>${r.label}</td><td class="num">–</td><td class="num">–</td><td class="num">–</td><td class="muted small">zu wenig Fälle (${r.na} mit, ${r.nb} ohne)</td></tr>`;
-    const worse = r.w.diff * r.better < 0, isSolid = Math.abs(r.w.t) >= 2;
-    return `<tr><td>${r.label}</td><td class="num">${fv(r, r.mb)}</td><td class="num">${fv(r, r.ma)}</td>
-      <td class="num ${isSolid ? (worse ? "down" : "up") : "muted"}">${sg(r.w.diff, r.d)} ${r.unit}</td>
-      <td class="small">${isSolid ? `<b>${worse ? "schlechter" : "besser"}</b>, belastbar` : `${worse ? "schlechter" : "besser"}, nur Tendenz`}<br><span class="muted">${r.w.na} mit, ${r.w.nb} ohne</span></td></tr>`;
-  }).join("");
+  const worseSolid = (k) => A.rows.filter((r) => isSolid(r[k].w, r) && r[k].w.diff * r.better < 0);
+  const s1 = worseSolid("n1"), s2 = worseSolid("n2");
+  const verdict = s1.length
+    ? `Nach Tagen mit Alkohol belastbar schlechter: ${s1.map((r) => `${r.label} (${sg(r.n1.w.diff, r.d)} ${r.unit})`).join(", ")}.${s2.length ? ` Auch in der zweiten Nacht noch: ${s2.map((r) => r.label).join(", ")}.` : A.rows.some((r) => r.n2.w) ? " In der zweiten Nacht ist kein belastbarer Nachteil mehr zu sehen." : ""}`
+    : A.rows.some((r) => r.n1.w) ? "Bisher kein belastbarer Nachteil in der Nacht nach Tagen mit Alkohol." : "Noch zu wenig Nächte mit Messwerten für einen Vergleich.";
+  const rows = A.rows.map((r) => `<tr><td>${r.label}</td><td class="num">${fv(r, r.n1.mb)}</td><td class="num">${fv(r, r.n1.ma)}</td>${diffCell(r, r.n1)}${diffCell(r, r.n2)}</tr>`).join("");
+  const doseRows = A.dose.map((g) => `<tr><td>${g.label}</td><td class="num">${nf(g.n)}</td>${g.n < 5 ? `<td class="muted small" colspan="${A.doseM.length}">noch ${5 - g.n} Tag${5 - g.n === 1 ? "" : "e"} bis zur ersten Auswertung</td>` : g.cells.map(({ m, c }) => diffCell(m, c)).join("")}</tr>`).join("");
   return `<p class="verdict">${verdict}</p>
-    <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Nacht danach</th><th class="num">ohne Alkohol Ø</th><th class="num">mit Alkohol Ø</th><th class="num">Unterschied</th><th>Aussage</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="note">Unterschied bereinigt um den Wochenend-Effekt (Nächte vor freien Tagen werden getrennt verrechnet), Ruhepuls und HRV als Abweichung vom eigenen 30-Tage-Basiswert. Welch-Test, belastbar ab |t| ≥ 2. Erfasst: ${nf(A.n)} Tage vom ${fmtDate(A.from, { day: "2-digit", month: "2-digit", year: "numeric" })} bis ${fmtDate(A.to, { day: "2-digit", month: "2-digit", year: "numeric" })}, davon ${nf(A.nYes)} mit Alkohol${A.nDiary ? `, ${nf(A.nDiary)} Tage aus dem Tagebuch` : ""}. Zusammenhang, kein Beweis für Ursache.</p>${up}`;
+    <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Kennzahl</th><th class="num">ohne Alkohol Ø</th><th class="num">mit Alkohol Ø</th><th class="num">1. Nacht</th><th class="num">2. Nacht</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="note">1. Nacht: die Nacht nach dem Kalendertag. 2. Nacht: die Nacht danach, nur wenn am Folgetag kein Alkohol. Unterschied bereinigt um den Wochenend-Effekt, Ruhepuls und HRV als Abweichung vom eigenen 30-Tage-Basiswert. Fett: belastbar (Welch-Test, |t| ≥ 2, und mindestens 0,5 bpm, 1 ms, 1 Punkt, 3 min bzw. 0,05 °C), grau: nur Tendenz. Krankheitstage zählen nicht. Unter dem Wert: Tage mit / ohne Alkohol.</p>
+    <h3 style="margin-top:20px">Nach Menge</h3>
+    <p class="lead">1. Nacht je Antwort im Tagebuch, verglichen mit Tagen ohne Alkohol. Die CSV enthält keine Menge, deshalb nur Tagebuch-Tage.</p>
+    <div class="tablewrap"><table><thead><tr><th>Menge</th><th class="num">Tage</th>${A.doseM.map((m) => `<th class="num">${m.label}</th>`).join("")}</tr></thead><tbody>${doseRows}</tbody></table></div>
+    <p class="note">Erfasst: ${nf(A.n)} Tage vom ${fmtDate(A.from, { day: "2-digit", month: "2-digit", year: "numeric" })} bis ${fmtDate(A.to, { day: "2-digit", month: "2-digit", year: "numeric" })}, davon ${nf(A.nYes)} mit Alkohol${A.nDiary ? `, ${nf(A.nDiary)} Tage aus dem Tagebuch` : ""}. Zusammenhang, kein Beweis für Ursache.</p>`;
 }
 
 function bindAlcoholUpload() {
@@ -506,13 +566,15 @@ function demoHealth(days) {
     vitals[date] = { hrv: Math.round(rnd(38, 58) - (x.rhr - 54) * 2), tempDelta: Math.round(rnd(-.3, .25) * 100) / 100, stressAvg: Math.round(rnd(20, 45)), stressEve: Math.round(rnd(15, 55)), stressMax: Math.round(rnd(60, 90)), readiness: Math.round(rnd(50, 85)), spo2: Math.round(rnd(94, 98)) };
   }
   // Erfundene Alkohol-Tage, häufiger Fr/Sa, mit leicht schlechterer Folgenacht
-  const alcohol = {};
+  // Ältere Tage wie aus der CSV (ja/nein), die letzten 90 Tage wie aus dem Tagebuch mit Menge; Wirkung steigt mit der Menge
+  const alcohol = {}, diary = {}, cut = addDays(today(), -90);
   for (const date of Object.keys(days)) {
     const wd = new Date(date + "T12:00:00").getDay(), a = Math.random() < (wd === 5 || wd === 6 ? .5 : .15) ? 1 : 0;
-    alcohol[date] = a;
+    const lvl = a ? 1 + Math.floor(Math.random() * 3) : 0, k = date < cut ? 1 : [0, .3, 1, 1.6][lvl];
+    if (date < cut) alcohol[date] = a; else if (date < today()) diary[date] = { alc: lvl };
     const n = addDays(date, 1);
-    if (a && days[n]) { if (days[n].rhr) days[n].rhr += 3; days[n].sleepScore = Math.max(40, (days[n].sleepScore || 75) - 6); days[n].deepMin = Math.round((days[n].deepMin || 60) * .8); }
-    if (a && vitals[n]) { vitals[n].hrv -= 7; vitals[n].tempDelta = Math.round((vitals[n].tempDelta + .15) * 100) / 100; }
+    if (a && days[n]) { if (days[n].rhr) days[n].rhr += Math.round(3 * k); days[n].sleepScore = Math.max(40, (days[n].sleepScore || 75) - Math.round(6 * k)); days[n].deepMin = Math.round((days[n].deepMin || 60) * (1 - .2 * k)); }
+    if (a && vitals[n]) { vitals[n].hrv -= Math.round(7 * k); vitals[n].tempDelta = Math.round((vitals[n].tempDelta + .15 * k) * 100) / 100; }
   }
-  return { days, hrday, vitals, alcohol };
+  return { days, hrday, vitals, alcohol, diary, checkins: {}, signals: {} };
 }

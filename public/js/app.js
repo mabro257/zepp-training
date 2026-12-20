@@ -1,5 +1,5 @@
 // App: Routing, Laden, Sync, Start
-const TABS = { heute: ["Heute", viewHome], schlaf: ["Schlaf", viewSleep], koerper: ["Körper", viewBody], training: ["Training", null] };
+const TABS = { heute: ["Heute", viewHome], schlaf: ["Schlaf", viewSleep], koerper: ["Körper", viewBody], training: ["Training", null], erkenntnisse: ["Erkenntnisse", viewInsights], einstellungen: ["Einstellungen", viewSettings] };
 
 function route() {
   const h = location.hash.replace(/^#/, "") || "heute";
@@ -8,6 +8,8 @@ function route() {
   const navTab = tab === "einheit" ? "training" : tab;
   document.querySelectorAll("nav.tabs a").forEach((a) => a.setAttribute("aria-current", a.dataset.tab === navTab ? "page" : "false"));
   appbar.classList.toggle("detail", tab === "einheit");
+  document.getElementById("settingsBtn").setAttribute("aria-current", tab === "einstellungen" ? "page" : "false");
+  document.getElementById("tip").hidden = true;
   destroyCharts();
   view.style.animation = "none"; void view.offsetWidth; view.style.animation = "";
   if (!TABS[tab] && tab !== "einheit") { location.hash = "#heute"; return; }
@@ -40,6 +42,8 @@ function renderMeta(meta, demo) {
 }
 
 function compute() {
+  SICK = sickSet(HEALTH.checkins); // vor allen Basiswerten
+  INF_LEVEL = infectionLevel(infectionCheck(HEALTH.signals || {})); // persönliche Infekt-Schwellen aus beantworteten Signalen
   DATA.days = HEALTH.days;
   P = prepare(DATA);
   if (P.ws.length) {
@@ -47,7 +51,8 @@ function compute() {
     R = readiness(P); I = buildInsights(P); I.out.unshift(...P.perf.insights);
   } else { R = null; I = null; }
   H = healthAnalysis();
-  applyRecoveryToTraining(recoveryStatus());
+  STATUS = dayStatus(); // eine Tagesbewertung für Heute und Training
+  if (R && STATUS.level != null) { R.level = STATUS.level; R.state = STATUS.state; }
   REC = P.ws.length ? recommend(P, R, I) : null;
 }
 function applyChartDefaults() {
@@ -115,6 +120,7 @@ async function init() {
   Chart.register(zoneBandsPlugin);
   applyChartDefaults();
   document.getElementById("syncBtn").onclick = doSync;
+  document.getElementById("settingsBtn").onclick = () => { location.hash = location.hash === "#einstellungen" ? "#heute" : "#einstellungen"; };
   registerSw();
   document.getElementById("back").onclick = () => { location.hash = "#training/einheiten"; };
   if (new URLSearchParams(location.search).has("demo")) { DATA = demoData(); HEALTH = demoHealth(DATA.days); }
