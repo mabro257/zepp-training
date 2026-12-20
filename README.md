@@ -133,6 +133,20 @@ Die App parst die Datei im Browser und schickt nur Datum und ja/nein an `/api/al
 
 Ausgewertet wird jeweils die Nacht danach: Ruhepuls und HRV als Abweichung vom 30-Tage-Basiswert, Schlafscore, Tiefschlaf, Hauttemperatur. Der Wochenend-Effekt wird herausgerechnet (Mittelwert je Nachtart vor Arbeitstag bzw. vor freiem Tag abgezogen), dann Welch-Test, belastbar ab |t| ≥ 2, mindestens 5 Fälle je Gruppe.
 
+## Tagebuch und Erinnerung
+
+Im Reiter **Heute** fragt die App „Hast du heute Alkohol getrunken?“ mit Nein, Kaum, ca. 1,5 l Bier, Noch mehr (gespeichert als 0–3 im Blob `diary` über `/api/diary`). Für die Auswertung zählt jede Menge über 0 als Tag mit Alkohol. Bei gleichem Datum gilt das Tagebuch vor der CSV. Bis 5 Uhr früh fragt die App nach gestern, falls offen; „Gestern nachtragen“ geht immer.
+
+Erinnerung: Web Push um 21 Uhr deutscher Zeit, nur wenn für heute noch nichts eingetragen ist (`netlify/functions/diary-reminder.mjs`, Cron 19 und 20 Uhr UTC, gesendet wird nur, wenn es in Berlin gerade 21 Uhr ist). Einschalten pro Gerät im Tagebuch-Kasten. Auf dem iPhone geht Push nur, wenn die App über Teilen → „Zum Home-Bildschirm“ installiert und von dort geöffnet wurde.
+
+Benötigte Environment Variables (einmalig, danach neu deployen):
+
+| Variable | Wert |
+|---|---|
+| `VAPID_PUBLIC_KEY` | öffentlicher VAPID-Schlüssel |
+| `VAPID_PRIVATE_KEY` | privater VAPID-Schlüssel |
+| `VAPID_SUBJECT` | optional, Standard `https://zepp-training.netlify.app` |
+
 ## Zugriffsschutz
 
 Die App fragt beim ersten Öffnen auf einem Gerät den SYNC_KEY ab und speichert ihn nur dort (localStorage). Ohne Schlüssel liefern `/api/data` und `/api/health` 403. Wird SYNC_KEY in Netlify geändert, fragt die App beim nächsten Öffnen neu.

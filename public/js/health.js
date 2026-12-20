@@ -206,6 +206,7 @@ function viewHome() {
   const all = [...(H?.insights || []), ...(I?.out || [])].sort((a, b) => (b.cls === "warn") - (a.cls === "warn") || (b.cls === "solid") - (a.cls === "solid"));
   const week = lastN(7).reverse();
   const loadOf = (dt) => P?.byDate?.[dt]?.load;
+  const diaryFirst = diaryOpen() && new Date().getHours() >= 18; // abends steht die offene Frage oben
   document.getElementById("view").innerHTML = `
   ${H?.infection ? `<div class="alert"><b>Mögliches Infekt-Signal</b>${H.infection.join(", ")}. Mehrere Erholungswerte weichen gleichzeitig ab. Heute kein hartes Training, viel trinken, früh schlafen.</div>` : ""}
   <div class="heute">
@@ -222,12 +223,14 @@ function viewHome() {
       ${rs.ref && rs.ref !== t ? `<p class="note">Werte vom ${fmtDate(rs.ref)}, die Uhr hat heute noch nicht synchronisiert.</p>` : ""}
     </section>
     <section>
-      ${s ? `<div class="panel"><p class="kicker">Training heute</p>
+      ${diaryFirst ? diaryPanelHtml() : ""}
+      ${s ? `<div class="panel"${diaryFirst ? ` style="margin-top:10px"` : ""}><p class="kicker">Training heute</p>
         <div class="session" style="border-left-color:var(${s.color})"><div class="what">${s.what}</div><p class="how">${s.how}</p></div>
         <p class="note"><a href="#training">Begründung und Ausblick im Bereich Training</a></p></div>` : ""}
       ${H?.bedtime != null ? `<div class="panel" style="margin-top:10px"><p class="kicker">Heute Abend</p>
         <div class="what" style="font-family:var(--display);font-size:1.9rem;font-weight:700">Licht aus um ${fmtClock2(H.bedtime)}</div>
         <p class="note">Damit erreichst du deinen Schlafbedarf von ${fmtH(H.need)} bis zu deiner üblichen Aufwachzeit (${fmtClock2(H.wakeWork)}).${H.debt > 60 ? ` Wegen ${fmtH(H.debt)} Schlafdefizit der Woche 30 min früher.` : ""}</p></div>` : ""}
+      ${diaryFirst ? "" : diaryPanelHtml()}
     </section>
   </div>
   <section>
@@ -242,6 +245,7 @@ function viewHome() {
     ${insightsHtml(all.slice(0, 3))}
     ${all.length > 3 ? `<details class="more"><summary>Alle ${all.length} Erkenntnisse</summary>${insightsHtml(all.slice(3))}</details>` : ""}
   </section>`;
+  bindDiary();
 }
 
 // ---------- Schlaf ----------
@@ -420,8 +424,16 @@ const ALC_METRICS = [
   { key: "tempDelta", label: "Hauttemperatur", unit: "°C", d: 2, better: -1, get: (n) => HEALTH.vitals[n]?.tempDelta ?? null },
 ];
 
+// Vergangenheit aus der CSV, ab Start des Tagebuchs aus der täglichen Abfrage. Tagebuch geht vor.
+// Jede Menge > 0 (auch "kaum") zählt als Tag mit Alkohol, wie in der CSV.
+function alcoholDays() {
+  const out = { ...(HEALTH.alcohol || {}) };
+  for (const [d, e] of Object.entries(HEALTH.diary || {})) if (e?.alc != null) out[d] = e.alc > 0 ? 1 : 0;
+  return out;
+}
+
 function alcoholAnalysis() {
-  const alc = HEALTH.alcohol || {}, dates = Object.keys(alc).sort();
+  const alc = alcoholDays(), dates = Object.keys(alc).sort();
   if (!dates.length) return null;
   const rows = ALC_METRICS.map((m) => {
     const pts = dates.map((d) => { const n = addDays(d, 1); return { a: alc[d], free: isFree(n), v: m.get(n), r: (m.raw || m.get)(n) }; })
@@ -434,13 +446,13 @@ function alcoholAnalysis() {
     const w = welch(yes.map(res), no.map(res), 5);
     return { ...m, w, na: yes.length, nb: no.length, ma: mean(yes.map((p) => p.r)), mb: mean(no.map((p) => p.r)) };
   });
-  return { from: dates[0], to: dates.at(-1), n: dates.length, nYes: dates.filter((d) => alc[d] === 1).length, rows };
+  return { from: dates[0], to: dates.at(-1), n: dates.length, nYes: dates.filter((d) => alc[d] === 1).length, nDiary: Object.values(HEALTH.diary || {}).filter((e) => e?.alc != null).length, rows };
 }
 
 function alcoholHtml() {
   const A = alcoholAnalysis();
   const up = DATA?.demo ? "" : `<p style="margin-top:12px"><label class="btn">CSV importieren<input type="file" id="alcFile" accept=".csv,text/csv" hidden></label> <span class="muted small" id="alcMsg"></span></p>`;
-  const intro = `Checkmarks-Export hochladen (Spalten Date und Value). „NO“ heißt: an dem Kalendertag Alkohol, egal wie viel. Verglichen wird jeweils die folgende Nacht.`;
+  const intro = `Neue Tage kommen aus dem Tagebuch im Reiter Heute. Für die Vergangenheit den Checkmarks-Export hochladen (Spalten Date und Value, „NO“ = an dem Kalendertag Alkohol). Verglichen wird jeweils die folgende Nacht.`;
   if (!A) return `<p class="lead">${intro}</p>${up}`;
   const fv = (r, x) => x == null ? "–" : r.key === "tempDelta" ? sg(x, 2) : nf(x, r.d);
   const solid = A.rows.filter((r) => r.w && Math.abs(r.w.t) >= 2 && r.w.diff * r.better < 0);
@@ -456,7 +468,7 @@ function alcoholHtml() {
   }).join("");
   return `<p class="verdict">${verdict}</p>
     <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Nacht danach</th><th class="num">ohne Alkohol Ø</th><th class="num">mit Alkohol Ø</th><th class="num">Unterschied</th><th>Aussage</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="note">Unterschied bereinigt um den Wochenend-Effekt (Nächte vor freien Tagen werden getrennt verrechnet), Ruhepuls und HRV als Abweichung vom eigenen 30-Tage-Basiswert. Welch-Test, belastbar ab |t| ≥ 2. Erfasst: ${nf(A.n)} Tage vom ${fmtDate(A.from, { day: "2-digit", month: "2-digit", year: "numeric" })} bis ${fmtDate(A.to, { day: "2-digit", month: "2-digit", year: "numeric" })}, davon ${nf(A.nYes)} mit Alkohol. Zusammenhang, kein Beweis für Ursache.</p>${up}`;
+    <p class="note">Unterschied bereinigt um den Wochenend-Effekt (Nächte vor freien Tagen werden getrennt verrechnet), Ruhepuls und HRV als Abweichung vom eigenen 30-Tage-Basiswert. Welch-Test, belastbar ab |t| ≥ 2. Erfasst: ${nf(A.n)} Tage vom ${fmtDate(A.from, { day: "2-digit", month: "2-digit", year: "numeric" })} bis ${fmtDate(A.to, { day: "2-digit", month: "2-digit", year: "numeric" })}, davon ${nf(A.nYes)} mit Alkohol${A.nDiary ? `, ${nf(A.nDiary)} Tage aus dem Tagebuch` : ""}. Zusammenhang, kein Beweis für Ursache.</p>${up}`;
 }
 
 function bindAlcoholUpload() {
