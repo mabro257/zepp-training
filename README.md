@@ -125,6 +125,14 @@ Jeder Zusammenhang wird mit einem Welch-Test geprüft und als **belastbar** (|t|
 
 Oben rechts in der App. Der Button ruft `/api/sync` so oft auf, bis alle Detaildaten geladen sind (je Aufruf ca. 7,5 Sekunden Budget), und lädt danach die Daten neu.
 
+## Alkohol und Erholung
+
+Kein automatischer Sync. Im Reiter **Körper** unter „Alkohol und Erholung“ den Checkmarks-Export hochladen (`CSV importieren`). Erwartet werden die Spalten `Date` (JJJJ-MM-TT) und `Value`: `NO` = an dem Kalendertag Alkohol (egal wie viel), `YES…` = kein Alkohol. `Notes` wird ignoriert und nicht übertragen.
+
+Die App parst die Datei im Browser und schickt nur Datum und ja/nein an `/api/alcohol` (POST, Header `x-key`). Gespeichert im Blob `alcohol`, bereits vorhandene Tage werden überschrieben, andere bleiben erhalten.
+
+Ausgewertet wird jeweils die Nacht danach: Ruhepuls und HRV als Abweichung vom 30-Tage-Basiswert, Schlafscore, Tiefschlaf, Hauttemperatur. Der Wochenend-Effekt wird herausgerechnet (Mittelwert je Nachtart vor Arbeitstag bzw. vor freiem Tag abgezogen), dann Welch-Test, belastbar ab |t| ≥ 2, mindestens 5 Fälle je Gruppe.
+
 ## Zugriffsschutz
 
 Die App fragt beim ersten Öffnen auf einem Gerät den SYNC_KEY ab und speichert ihn nur dort (localStorage). Ohne Schlüssel liefern `/api/data` und `/api/health` 403. Wird SYNC_KEY in Netlify geändert, fragt die App beim nächsten Öffnen neu.

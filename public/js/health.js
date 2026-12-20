@@ -355,7 +355,9 @@ function viewBody() {
   ${hasAny("stressAvg") ? `<section><div class="sechead"><h2>Stress</h2></div><p class="lead">Tagesmittel und Abendwert (ab 18 Uhr), Skala 0–100.</p><div class="chartbox"><canvas id="cStress"></canvas></div></section>` : ""}
   <section><div class="sechead"><h2>Tagespuls</h2></div><p class="lead">Puls nach Uhrzeit: gestern gegen deinen Median der letzten 30 Tage.</p><div class="chartbox"><canvas id="cHrDay"></canvas></div></section>
   <section><div class="sechead"><h2>Bewegung im Alltag</h2></div><p class="lead">Schritte je Tag und Minuten mit Puls ab 100 bpm, letzte 30 Tage.</p><div class="chartbox"><canvas id="cSteps"></canvas></div></section>
-  <section><div class="sechead"><h2>Zusammenhänge</h2></div>${insightsHtml((H.insights || []).filter((x) => x.area === "koerper"))}</section>`;
+  <section><div class="sechead"><h2>Zusammenhänge</h2></div>${insightsHtml((H.insights || []).filter((x) => x.area === "koerper"))}</section>
+  <section><div class="sechead"><h2>Alkohol und Erholung</h2></div>${alcoholHtml()}</section>`;
+  bindAlcoholUpload();
 
   const d90 = lastN(90), lab = d90.map((x) => fmtDate(x));
   const rb = bandOf(d90, (x) => baseline(d, x, "rhr"));
@@ -392,6 +394,91 @@ function viewBody() {
     options: baseOpts({ scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { title: ax("Schritte"), beginAtZero: true }, ...(act.some((x) => x != null) ? { y2: { position: "right", beginAtZero: true, grid: { display: false }, title: ax("Minuten ≥ 100 bpm") } } : {}) } }) });
 }
 
+// ---------- Alkohol (manueller CSV-Import, kein Sync) ----------
+// Checkmarks-Export mit Spalten Date, Value (Notes wird ignoriert). "NO" = an dem Kalendertag Alkohol, "YES…" = kein Alkohol.
+function parseCheckmarks(text) {
+  const rows = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
+  const head = (rows.shift() || "").split(",").map((h) => h.trim().replace(/^"|"$/g, "").toLowerCase());
+  const iD = head.indexOf("date"), iV = head.indexOf("value");
+  if (iD < 0 || iV < 0) throw new Error("Spalten Date und Value nicht gefunden");
+  const out = {};
+  for (const r of rows) {
+    const f = r.split(","), d = (f[iD] || "").trim().replace(/^"|"$/g, ""), v = (f[iV] || "").trim().replace(/^"|"$/g, "").toUpperCase();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    if (v === "NO") out[d] = 1; else if (v.startsWith("YES")) out[d] = 0;
+  }
+  return out;
+}
+
+// Verglichen wird die Nacht nach dem Kalendertag (Schlaf und Ruhepuls gehören zum Datum des Aufwachens).
+// better: +1 = höher ist besser, −1 = niedriger ist besser
+const ALC_METRICS = [
+  { key: "rhr", label: "Ruhepuls", unit: "bpm", d: 1, better: -1, get: (n) => { const v = HEALTH.days[n]?.rhr, b = baseline(HEALTH.days, n, "rhr"); return v && b ? v - b.m : null; }, raw: (n) => HEALTH.days[n]?.rhr ?? null },
+  { key: "hrv", label: "HRV nachts", unit: "ms", d: 1, better: 1, get: (n) => { const v = HEALTH.vitals[n]?.hrv, b = vbase("hrv", n); return v && b ? v - b.m : null; }, raw: (n) => HEALTH.vitals[n]?.hrv ?? null },
+  { key: "sleepScore", label: "Schlafscore", unit: "Punkte", d: 0, better: 1, get: (n) => HEALTH.days[n]?.sleepScore ?? null },
+  { key: "deepMin", label: "Tiefschlaf", unit: "min", d: 0, better: 1, get: (n) => HEALTH.days[n]?.deepMin ?? null },
+  { key: "tempDelta", label: "Hauttemperatur", unit: "°C", d: 2, better: -1, get: (n) => HEALTH.vitals[n]?.tempDelta ?? null },
+];
+
+function alcoholAnalysis() {
+  const alc = HEALTH.alcohol || {}, dates = Object.keys(alc).sort();
+  if (!dates.length) return null;
+  const rows = ALC_METRICS.map((m) => {
+    const pts = dates.map((d) => { const n = addDays(d, 1); return { a: alc[d], free: isFree(n), v: m.get(n), r: (m.raw || m.get)(n) }; })
+      .filter((p) => p.v != null && isFinite(p.v));
+    const yes = pts.filter((p) => p.a === 1), no = pts.filter((p) => p.a === 0);
+    if (!pts.length) return { ...m, w: null, na: 0, nb: 0 };
+    // Wochenend-Effekt herausrechnen: je Nachtart (vor Arbeitstag / vor freiem Tag) deren Mittelwert abziehen
+    const mt = { true: mean(pts.filter((p) => p.free).map((p) => p.v)), false: mean(pts.filter((p) => !p.free).map((p) => p.v)) };
+    const res = (p) => p.v - (mt[p.free] ?? 0);
+    const w = welch(yes.map(res), no.map(res), 5);
+    return { ...m, w, na: yes.length, nb: no.length, ma: mean(yes.map((p) => p.r)), mb: mean(no.map((p) => p.r)) };
+  });
+  return { from: dates[0], to: dates.at(-1), n: dates.length, nYes: dates.filter((d) => alc[d] === 1).length, rows };
+}
+
+function alcoholHtml() {
+  const A = alcoholAnalysis();
+  const up = DATA?.demo ? "" : `<p style="margin-top:12px"><label class="btn">CSV importieren<input type="file" id="alcFile" accept=".csv,text/csv" hidden></label> <span class="muted small" id="alcMsg"></span></p>`;
+  const intro = `Checkmarks-Export hochladen (Spalten Date und Value). „NO“ heißt: an dem Kalendertag Alkohol, egal wie viel. Verglichen wird jeweils die folgende Nacht.`;
+  if (!A) return `<p class="lead">${intro}</p>${up}`;
+  const fv = (r, x) => x == null ? "–" : r.key === "tempDelta" ? sg(x, 2) : nf(x, r.d);
+  const solid = A.rows.filter((r) => r.w && Math.abs(r.w.t) >= 2 && r.w.diff * r.better < 0);
+  const verdict = solid.length
+    ? `Nach Tagen mit Alkohol belastbar schlechter: ${solid.map((r) => `${r.label} (${sg(r.w.diff, r.d)} ${r.unit})`).join(", ")}.`
+    : A.rows.some((r) => r.w) ? "Bisher kein belastbarer Nachteil in der Nacht nach Tagen mit Alkohol." : "Noch zu wenig Nächte mit Messwerten für einen Vergleich.";
+  const rows = A.rows.map((r) => {
+    if (!r.w) return `<tr><td>${r.label}</td><td class="num">–</td><td class="num">–</td><td class="num">–</td><td class="muted small">zu wenig Fälle (${r.na} mit, ${r.nb} ohne)</td></tr>`;
+    const worse = r.w.diff * r.better < 0, isSolid = Math.abs(r.w.t) >= 2;
+    return `<tr><td>${r.label}</td><td class="num">${fv(r, r.mb)}</td><td class="num">${fv(r, r.ma)}</td>
+      <td class="num ${isSolid ? (worse ? "down" : "up") : "muted"}">${sg(r.w.diff, r.d)} ${r.unit}</td>
+      <td class="small">${isSolid ? `<b>${worse ? "schlechter" : "besser"}</b>, belastbar` : `${worse ? "schlechter" : "besser"}, nur Tendenz`}<br><span class="muted">${r.w.na} mit, ${r.w.nb} ohne</span></td></tr>`;
+  }).join("");
+  return `<p class="verdict">${verdict}</p>
+    <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Nacht danach</th><th class="num">ohne Alkohol Ø</th><th class="num">mit Alkohol Ø</th><th class="num">Unterschied</th><th>Aussage</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="note">Unterschied bereinigt um den Wochenend-Effekt (Nächte vor freien Tagen werden getrennt verrechnet), Ruhepuls und HRV als Abweichung vom eigenen 30-Tage-Basiswert. Welch-Test, belastbar ab |t| ≥ 2. Erfasst: ${nf(A.n)} Tage vom ${fmtDate(A.from, { day: "2-digit", month: "2-digit", year: "numeric" })} bis ${fmtDate(A.to, { day: "2-digit", month: "2-digit", year: "numeric" })}, davon ${nf(A.nYes)} mit Alkohol. Zusammenhang, kein Beweis für Ursache.</p>${up}`;
+}
+
+function bindAlcoholUpload() {
+  const inp = document.getElementById("alcFile"), msg = document.getElementById("alcMsg");
+  if (!inp) return;
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    msg.textContent = "Lädt …";
+    try {
+      const days = parseCheckmarks(await f.text()), n = Object.keys(days).length;
+      if (!n) throw new Error("Keine Zeilen mit Datum und NO/YES gefunden");
+      const r = await fetch("/api/alcohol", { method: "POST", headers: { "content-type": "application/json", "x-key": getKey() || "" }, body: JSON.stringify({ days }) });
+      if (r.status === 403) throw new Error("Schlüssel falsch, Seite neu laden");
+      if (!r.ok) throw new Error(`Import fehlgeschlagen (HTTP ${r.status})`);
+      HEALTH.alcohol = { ...(HEALTH.alcohol || {}), ...days };
+      route();
+      document.getElementById("alcMsg").textContent = `${nf(n)} Tage importiert.`;
+    } catch (e) { msg.textContent = e.message; }
+    finally { inp.value = ""; }
+  };
+}
+
 // ---------- Beispieldaten ----------
 function demoHealth(days) {
   const hrday = {}, vitals = {}, rnd = (a, b) => a + Math.random() * (b - a);
@@ -404,5 +491,14 @@ function demoHealth(days) {
     hrday[date] = { h, min: x.rhr - 2, max: 150, n: 1300, bins: { 60: 400, 70: 500, 80: 300, 90: 60, 100: Math.round(rnd(5, 50)), 110: 10 } };
     vitals[date] = { hrv: Math.round(rnd(38, 58) - (x.rhr - 54) * 2), tempDelta: Math.round(rnd(-.3, .25) * 100) / 100, stressAvg: Math.round(rnd(20, 45)), stressEve: Math.round(rnd(15, 55)), stressMax: Math.round(rnd(60, 90)), readiness: Math.round(rnd(50, 85)), spo2: Math.round(rnd(94, 98)) };
   }
-  return { days, hrday, vitals };
+  // Erfundene Alkohol-Tage, häufiger Fr/Sa, mit leicht schlechterer Folgenacht
+  const alcohol = {};
+  for (const date of Object.keys(days)) {
+    const wd = new Date(date + "T12:00:00").getDay(), a = Math.random() < (wd === 5 || wd === 6 ? .5 : .15) ? 1 : 0;
+    alcohol[date] = a;
+    const n = addDays(date, 1);
+    if (a && days[n]) { if (days[n].rhr) days[n].rhr += 3; days[n].sleepScore = Math.max(40, (days[n].sleepScore || 75) - 6); days[n].deepMin = Math.round((days[n].deepMin || 60) * .8); }
+    if (a && vitals[n]) { vitals[n].hrv -= 7; vitals[n].tempDelta = Math.round((vitals[n].tempDelta + .15) * 100) / 100; }
+  }
+  return { days, hrday, vitals, alcohol };
 }
