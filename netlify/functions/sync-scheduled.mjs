@@ -5,5 +5,5 @@ export default async () => {
   console.log(JSON.stringify(meta));
 };
 
-// 04:00 UTC = 05:00/06:00 Uhr deutscher Zeit
-export const config = { schedule: "0 4 * * *" };
+// 06:00 UTC = 07:00/08:00 Uhr deutscher Zeit, damit die Nacht vollständig ist
+export const config = { schedule: "0 6 * * *" };

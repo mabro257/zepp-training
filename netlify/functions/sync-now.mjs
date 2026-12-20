@@ -7,7 +7,7 @@ export default async (req) => {
     return new Response("Forbidden", { status: 403 });
   }
   // Synchrone Functions haben ca. 10 s Laufzeit, daher knappes Zeitbudget; bei Rest einfach erneut aufrufen
-  return Response.json(await runSync({ budgetMs: 6000 }), { headers: { "cache-control": "no-store" } });
+  return Response.json(await runSync({ budgetMs: 7500 }), { headers: { "cache-control": "no-store" } });
 };
 
 export const config = { path: "/api/sync" };

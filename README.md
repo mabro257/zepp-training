@@ -1,4 +1,4 @@
-# Trainingssteuerung – Zepp-Daten auf Netlify
+# Gesundheit – Zepp-Daten auf Netlify
 
 Holt täglich deine Workouts aus der **inoffiziellen** Zepp/Huami-Cloud-API, speichert sie in Netlify Blobs und zeigt ein Dashboard für Laufen, Laufband, Rad draußen und Indoor-Cycling.
 
@@ -6,11 +6,15 @@ Holt täglich deine Workouts aus der **inoffiziellen** Zepp/Huami-Cloud-API, spe
 
 | Teil | Datei | Aufgabe |
 |---|---|---|
-| Täglicher Sync | `netlify/functions/sync-scheduled.mjs` | 04:00 UTC, holt Workouts, Pulsverläufe sowie Schlaf, Ruhepuls und Schritte je Tag |
-| Manueller Sync | `netlify/functions/sync-now.mjs` | `/api/sync?key=<SYNC_KEY>`, für den Erstimport |
-| Daten-API | `netlify/functions/data.mjs` | `/api/data`, öffentlich, nur Kennzahlen (kein GPS, kein Ort) |
-| App | `public/index.html` | Mobile-first mit 5 Reitern: Heute, Einheiten (inkl. Detailansicht), Fortschritt, Analyse, Stabi |
-| Zepp-Client | `lib/zepp.mjs` | API-Aufrufe, Normalisierung, Pulsverlauf-Parser |
+| Täglicher Sync | `netlify/functions/sync-scheduled.mjs` | 06:00 UTC: Workouts, Pulsverläufe, Schlaf, Ruhepuls, Schritte, Tagespuls, HRV, Hauttemperatur, Stress, SpO2, PAI |
+| Manueller Sync | `netlify/functions/sync-now.mjs` | `/api/sync?key=<SYNC_KEY>`, wird vom Sync-Button in Etappen aufgerufen |
+| Training-API | `netlify/functions/data.mjs` | `/api/data`: Einheiten und Sync-Status |
+| Gesundheits-API | `netlify/functions/health.mjs` | `/api/health`: Tageswerte, Tagespuls-Aggregate, Vitalwerte |
+| Diagnose | `netlify/functions/debug-health.mjs` | `/api/debug-health?key=<SYNC_KEY>`: welche Gesundheitsdaten die Zepp-Cloud liefert (nur Anzahlen und Feldnamen) |
+| Zepp-Client | `lib/zepp.mjs` | API-Aufrufe und Parser |
+| App | `public/index.html` + `public/js/` | `core.js` (Helfer, Statistik), `training.js`, `health.js`, `app.js` (Navigation, Sync) |
+
+Gespeichert wird in Netlify Blobs: `workouts`, `days` (Schlaf inkl. Phasen und Uhrzeiten, Ruhepuls, Schritte), `hrday` (Tagespuls als Stundenmittel und Minuten je 10-bpm-Band, keine Minutenwerte), `vitals` (HRV, Hauttemperatur, Readiness, Stress, SpO2, PAI), `meta`.
 
 ## Einrichtung
 
@@ -36,14 +40,29 @@ Das Token läuft nach einiger Zeit ab. Das Dashboard zeigt dann einen Hinweis. N
 
 ## Reiter
 
-- **Heute:** Bereitschaft (Ruhepuls, Schlaf, Form, Akut/Chronisch), konkrete Trainingsempfehlung mit Pulsbereichen, Ausblick auf die nächsten 3 Tage, persönliche Leitplanken, eigene Pulszonen, Wochenvergleich.
-- **Einheiten:** Liste nach Wochen, Filter je Sportart. Antippen öffnet die Detailansicht: Kennzahlen, Pulsverlauf mit Zonen, Zeit in Zonen, Zustand am Tag (Ruhepuls, Schlaf, Form) und Vergleich mit ähnlichen Einheiten plus automatische Einordnung.
-- **Fortschritt:** Fitness/Ermüdung/Form, Wochenumfang, Laufökonomie, VO₂max, Intensitätsverteilung, Fitness vs. Ruhepuls.
-- **Analyse:** Zusammenhänge, Belastung und Ruhepuls, Schlaf, Erholung nach harten Tagen, Einflüsse auf die Laufökonomie.
+- **Heute:** Erholungsstatus aus Ruhepuls, HRV, Schlaf gegen Bedarf, Hauttemperatur und Trainingsbelastung; Infekt-Warnung, wenn mindestens zwei Körpersignale gleichzeitig abweichen; Trainingsempfehlung; Schlafenszeit für heute Abend; letzte 7 Tage; wichtigste Erkenntnisse.
+- **Schlaf:** letzte Nacht mit Phasenverlauf, Schlafbedarf und -defizit, Regelmäßigkeit, Dauer und Score, Einschlaf-/Aufwachzeiten, Wochentage, Phasenanteile, Zusammenhänge.
+- **Körper:** Ruhepuls, HRV, Hauttemperatur, SpO2, Stress (jeweils nur, wenn die Zepp-Cloud sie liefert), Tagespuls nach Uhrzeit, Bewegung im Alltag, Zusammenhänge.
+- **Training:** Unterreiter Übersicht (Empfehlung, Leitplanken, Zonen), Einheiten (mit Detailansicht), Fortschritt, Analyse.
 
-Laufband (Sporttyp 8/11) ist kein Trainingsfokus: Es zählt zur Gesamtbelastung, erscheint aber nur unter „Sonstiges“.
+Der Gesundheitsstatus wirkt auf die Trainingsempfehlung: der schwächere von beiden zählt.
 
-- **Stabi:** geführte Programme für Hüftbeuger, TFL und Hüftstabilität mit animierter Figur, Signaltönen und Sprachansage.
+## Gesundheits-Auswertungen
+
+| Auswertung | Kombiniert |
+|---|---|
+| Schlafbedarf | Median der Nächte vor Wochenendtagen (90 Tage), begrenzt auf 7–9 h |
+| Schlafdefizit | letzte 7 Nächte gegen Bedarf, Überschuss zählt zur Hälfte |
+| Schlafenszeit | übliche Aufwachzeit an Arbeitstagen − Bedarf − 15 min, bei Defizit 30 min früher |
+| Regelmäßige Schlafenszeit | Abweichung der Einschlafzeit × Schlafscore und Ruhepuls |
+| Arbeitstag und Wochenende | Schlafmitte und Dauer (sozialer Jetlag) |
+| Schlafdefizit und Erholung | Defizit über 3 Nächte × Ruhepuls |
+| Später Sport und Schlaf | harte Einheiten ab 19 Uhr gegen vor 17 Uhr × Schlafscore und Tiefschlaf |
+| Aktive Tage und Schlaf | Schritte (oberes gegen unteres Viertel) × Schlafscore |
+| Stress am Abend | Abendstress × Tiefschlaf und Schlafscore |
+| HRV-Trend | 7 Tage gegen 5 Wochen davor |
+
+Alle Vergleiche mit Welch-Test und Fallzahl, „belastbar“ ab |t| ≥ 2.
 
 ## Leistungsanalyse Laufen
 
@@ -51,10 +70,6 @@ Laufband (Sporttyp 8/11) ist kein Trainingsfokus: Es zählt zur Gesamtbelastung,
 - **Pace bei festem Puls:** je Lauf lineare Regression Tempo ~ Puls (±15 bpm um den Referenzpuls, ab Minute 10). Referenzpulse = Median deiner Ø-Pulse der letzten 90 Tage ±10 bpm.
 - **Bestleistungskurve:** schnellste Durchschnittspace über 1 min bis 1 h aus den Tempoverläufen.
 - **Critical Speed:** Distanz = CS × Zeit + D′ über die 90-Tage-Bestleistungen von 3 bis 30 min. Aussagekraft hängt davon ab, ob die Bestleistungen harte Belastungen waren (Puls ≥ 84–86 % HRmax). Daraus: Pace-Zonen, Pace-Vorgaben in der Empfehlung, Prognose 5 km / 10 km / Halbmarathon (Riegel, Exponent 1,06).
-
-## Stabi
-
-Programme „Lauf-Warm-up“, „Hüfte stabil“ (Schwerpunkt linke Seite mit Zusatzsatz), „Rücken mobil“ (Brustwirbelsäule), „Hüfte lösen“ und „Läufer-Kurzprogramm“. Anpassungen an das persönliche Profil stehen in `PROFILE`, die Lauf-Grenzen für den Rücken in `BACK` (max. km, langsamste erlaubte Pace, Intensität aufs Rad). Der Player führt mit Vorbereitung, Countdown, Wiederholungszähler im vorgegebenen Tempo, Seitenwechsel und Pausen. Töne und Sprachansage (Browser-Sprachausgabe, Deutsch) lassen sich getrennt abschalten; der Bildschirm bleibt während des Programms an. Erledigte Einheiten werden nur im jeweiligen Browser gespeichert (localStorage). Übungen und Programme stehen in `EX` und `ROUTINES` in `public/index.html`.
 
 ## Trainingsempfehlung
 
@@ -98,6 +113,8 @@ Jeder Zusammenhang wird mit einem Welch-Test geprüft und als **belastbar** (|t|
 - **Tageszuordnung:** Schlaf und Ruhepuls gehören zum Datum des Aufwachens. Die Nacht nach einem Training am Montag ist also der Dienstag.
 
 ## Bekannte Unsicherheiten
+
+- HRV, Hauttemperatur, Stress, SpO2 und PAI kommen aus `/users/{id}/events` auf einem regionalen Host. Der Sync probiert mehrere Hosts und merkt sich den passenden. Findet er keinen, versucht er es wöchentlich neu; `/api/debug-health` zeigt, was ankommt.
 
 - Die API ist undokumentiert und kann sich jederzeit ändern.
 - Paginierung der Workout-Liste, das Format des Pulsverlaufs und die Felder der Tageswerte (`slp.rhr`, Schlafphasen) (`heart_rate` in `run/detail.json`) sind aus Community-Projekten abgeleitet. Liefert der Parser Unplausibles, bleibt `hrBins` leer und die Belastung wird aus dem Ø-Puls geschätzt.
