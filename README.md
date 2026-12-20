@@ -139,6 +139,8 @@ Im Reiter **Heute** fragt die App „Hast du heute Alkohol getrunken?“ mit Nei
 
 Erinnerung: Web Push um 21 Uhr deutscher Zeit, nur wenn für heute noch nichts eingetragen ist (`netlify/functions/diary-reminder.mjs`, Cron 19 und 20 Uhr UTC, gesendet wird nur, wenn es in Berlin gerade 21 Uhr ist). Einschalten pro Gerät im Tagebuch-Kasten. Auf dem iPhone geht Push nur, wenn die App über Teilen → „Zum Home-Bildschirm“ installiert und von dort geöffnet wurde.
 
+Infekt-Signal: Nach jedem Sync prüft `lib/infection.mjs` dieselbe Regel wie die App (mindestens zwei von Ruhepuls ≥ +3 bpm bzw. 1,5 × Schwankung über Basis, Hauttemperatur ≥ +0,3 °C, HRV ≤ Basis − 1,5 × Schwankung). Trifft sie zu, geht eine Push-Nachricht an alle Abos, höchstens einmal je Messtag (`meta.infectionNotifiedFor`). Der tägliche Sync läuft um 07:00/08:00 Uhr, die Nachricht kommt also morgens.
+
 Benötigte Environment Variables (einmalig, danach neu deployen):
 
 | Variable | Wert |
