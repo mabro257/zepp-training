@@ -23,7 +23,7 @@ function route() {
 }
 
 function emptyView() {
-  return `<div class="empty"><h2>Noch keine Trainingsdaten</h2><p class="muted">Der Sync läuft täglich um 05:00 Uhr. Mit dem Sync-Button oben rechts kannst du ihn sofort starten. Mit <a href="?demo">?demo</a> siehst du die App mit Beispieldaten.</p></div>`;
+  return `<div class="empty"><h2>Noch keine Trainingsdaten</h2><p class="muted">Der Sync läuft täglich um 07:00 Uhr (im Sommer 08:00 Uhr). Mit dem Sync-Button oben rechts kannst du ihn sofort starten. Mit <a href="?demo">?demo</a> siehst du die App mit Beispieldaten.</p></div>`;
 }
 
 function renderMeta(meta, demo) {
@@ -56,12 +56,23 @@ function applyChartDefaults() {
   Chart.defaults.borderColor = css("--line");
 }
 
+// Daten nur mit Schlüssel (SYNC_KEY), gespeichert nur auf diesem Gerät
+const getKey = () => { try { return localStorage.getItem("syncKey"); } catch { return null; } };
+const setKey = (k) => { try { k ? localStorage.setItem("syncKey", k) : localStorage.removeItem("syncKey"); } catch {} };
+
 async function loadAll() {
-  const q = `?t=${Date.now()}`;
-  const [a, b] = await Promise.all([fetch(`/api/data${q}`), fetch(`/api/health${q}`)]);
-  if (!a.ok) throw new Error(`/api/data HTTP ${a.status}`);
-  DATA = await a.json();
-  HEALTH = b.ok ? await b.json() : { days: {}, hrday: {}, vitals: {} };
+  let key = getKey();
+  for (let i = 0; i < 3; i++) {
+    if (!key) { key = await askKey(); if (!key) throw new Error("Ohne Schlüssel keine Daten. Seite neu laden und SYNC_KEY eingeben"); setKey(key); }
+    const q = `?t=${Date.now()}`, opt = { headers: { "x-key": key } };
+    const [a, b] = await Promise.all([fetch(`/api/data${q}`, opt), fetch(`/api/health${q}`, opt)]);
+    if (a.status === 403) { setKey(null); key = null; continue; }
+    if (!a.ok) throw new Error(`/api/data HTTP ${a.status}`);
+    DATA = await a.json();
+    HEALTH = b.ok ? await b.json() : { days: {}, hrday: {}, vitals: {} };
+    return;
+  }
+  throw new Error("Schlüssel falsch. Seite neu laden und SYNC_KEY erneut eingeben");
 }
 
 // ---------- Manueller Sync ----------
@@ -76,15 +87,15 @@ function askKey() {
 async function doSync() {
   const btn = document.getElementById("syncBtn"), info = document.getElementById("syncinfo");
   if (btn.classList.contains("busy") || DATA?.demo) return;
-  let key = null; try { key = localStorage.getItem("syncKey"); } catch {}
-  if (!key) { key = await askKey(); if (!key) return; try { localStorage.setItem("syncKey", key); } catch {} }
+  let key = getKey();
+  if (!key) { key = await askKey(); if (!key) return; setKey(key); }
   btn.classList.add("busy"); info.textContent = "Lädt …";
   const banner = document.getElementById("banner");
   try {
     let meta = null, added = 0;
     for (let i = 0; i < 20; i++) {
       const r = await fetch(`/api/sync?key=${encodeURIComponent(key)}&t=${Date.now()}`);
-      if (r.status === 403) { try { localStorage.removeItem("syncKey"); } catch {} throw new Error("Sync-Schlüssel ist falsch. Beim nächsten Tippen neu eingeben."); }
+      if (r.status === 403) { setKey(null); throw new Error("Sync-Schlüssel ist falsch. Beim nächsten Tippen neu eingeben."); }
       if (!r.ok) throw new Error(`Sync fehlgeschlagen (HTTP ${r.status})`);
       meta = await r.json(); added += meta.added || 0;
       if (!meta.ok || (!meta.detailsPending && !meta.historyPending)) break;
@@ -108,7 +119,7 @@ async function init() {
   if (new URLSearchParams(location.search).has("demo")) { DATA = demoData(); HEALTH = demoHealth(DATA.days); }
   else {
     try { await loadAll(); }
-    catch (e) { document.getElementById("view").innerHTML = `<div class="empty"><h2>Daten nicht erreichbar</h2><p class="muted">${e.message}. Prüfe im Netlify-Log die Functions <code>data</code> und <code>health</code>.</p></div>`; return; }
+    catch (e) { document.getElementById("view").innerHTML = `<div class="empty"><h2>Daten nicht erreichbar</h2><p class="muted">${e.message}.${e.message.startsWith("/api") ? " Prüfe im Netlify-Log die Functions <code>data</code> und <code>health</code>." : ""}</p></div>`; return; }
   }
   renderMeta(DATA.meta, DATA.demo);
   compute();

@@ -1,7 +1,9 @@
 import { getStore } from "@netlify/blobs";
+import { authorized, forbidden, PRIVATE } from "../../lib/auth.mjs";
 
-// Training: Einheiten und Sync-Status. Keine Rohdaten (kein Ort, kein GPS).
-export default async () => {
+// Training: Einheiten und Sync-Status. Keine Rohdaten (kein Ort, kein GPS). Nur mit Schlüssel (Header x-key).
+export default async (req) => {
+  if (!authorized(req)) return forbidden();
   const store = getStore("zepp");
   const db = (await store.get("workouts", { type: "json" })) || {};
   const meta = (await store.get("meta", { type: "json" })) || null;
@@ -11,7 +13,7 @@ export default async () => {
   const { userId, eventsHost, ...publicMeta } = meta || {};
   return Response.json(
     { meta: meta ? { ...publicMeta, eventsHostFound: !!eventsHost && eventsHost !== "none" } : null, workouts },
-    { headers: { "cache-control": "public, max-age=300" } }
+    { headers: PRIVATE }
   );
 };
 

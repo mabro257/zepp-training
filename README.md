@@ -8,8 +8,9 @@ Holt täglich deine Workouts aus der **inoffiziellen** Zepp/Huami-Cloud-API, spe
 |---|---|---|
 | Täglicher Sync | `netlify/functions/sync-scheduled.mjs` | 06:00 UTC: Workouts, Pulsverläufe, Schlaf, Ruhepuls, Schritte, Tagespuls, HRV, Hauttemperatur, Stress, SpO2, PAI |
 | Manueller Sync | `netlify/functions/sync-now.mjs` | `/api/sync?key=<SYNC_KEY>`, wird vom Sync-Button in Etappen aufgerufen |
-| Training-API | `netlify/functions/data.mjs` | `/api/data`: Einheiten und Sync-Status |
-| Gesundheits-API | `netlify/functions/health.mjs` | `/api/health`: Tageswerte, Tagespuls-Aggregate, Vitalwerte |
+| Training-API | `netlify/functions/data.mjs` | `/api/data`: Einheiten und Sync-Status, nur mit Header `x-key: <SYNC_KEY>` |
+| Gesundheits-API | `netlify/functions/health.mjs` | `/api/health`: Tageswerte, Tagespuls-Aggregate, Vitalwerte, nur mit Header `x-key: <SYNC_KEY>` |
+| Schlüsselprüfung | `lib/auth.mjs` | Prüft `x-key` gegen `SYNC_KEY`; Antworten mit `cache-control: private, no-store` |
 | Diagnose | `netlify/functions/debug-health.mjs` | `/api/debug-health?key=<SYNC_KEY>`: welche Gesundheitsdaten die Zepp-Cloud liefert (nur Anzahlen und Feldnamen) |
 | Zepp-Client | `lib/zepp.mjs` | API-Aufrufe und Parser |
 | App | `public/index.html` + `public/js/` | `core.js` (Helfer, Statistik), `training.js`, `health.js`, `app.js` (Navigation, Sync) |
@@ -122,7 +123,11 @@ Jeder Zusammenhang wird mit einem Welch-Test geprüft und als **belastbar** (|t|
 
 ## Sync-Button
 
-Oben rechts in der App. Beim ersten Tippen wird der SYNC_KEY abgefragt und nur auf diesem Gerät gespeichert. Der Button ruft `/api/sync` so oft auf, bis alle Detaildaten geladen sind (je Aufruf ca. 6 Sekunden Budget), und lädt danach die Daten neu.
+Oben rechts in der App. Der Button ruft `/api/sync` so oft auf, bis alle Detaildaten geladen sind (je Aufruf ca. 7,5 Sekunden Budget), und lädt danach die Daten neu.
+
+## Zugriffsschutz
+
+Die App fragt beim ersten Öffnen auf einem Gerät den SYNC_KEY ab und speichert ihn nur dort (localStorage). Ohne Schlüssel liefern `/api/data` und `/api/health` 403. Wird SYNC_KEY in Netlify geändert, fragt die App beim nächsten Öffnen neu.
 
 ## Lokal testen
 
