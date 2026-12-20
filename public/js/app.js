@@ -69,7 +69,7 @@ async function loadAll() {
     if (a.status === 403) { setKey(null); key = null; continue; }
     if (!a.ok) throw new Error(`/api/data HTTP ${a.status}`);
     DATA = await a.json();
-    HEALTH = b.ok ? await b.json() : { days: {}, hrday: {}, vitals: {}, alcohol: {}, diary: {} };
+    HEALTH = b.ok ? await b.json() : { days: {}, hrday: {}, vitals: {}, alcohol: {}, diary: {}, checkins: {}, signals: {} };
     return;
   }
   throw new Error("Schlüssel falsch. Seite neu laden und SYNC_KEY erneut eingeben");

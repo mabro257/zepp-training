@@ -223,6 +223,7 @@ function viewHome() {
       ${rs.ref && rs.ref !== t ? `<p class="note">Werte vom ${fmtDate(rs.ref)}, die Uhr hat heute noch nicht synchronisiert.</p>` : ""}
     </section>
     <section>
+      ${checkPanelHtml()}
       ${diaryFirst ? diaryPanelHtml() : ""}
       ${s ? `<div class="panel"${diaryFirst ? ` style="margin-top:10px"` : ""}><p class="kicker">Training heute</p>
         <div class="session" style="border-left-color:var(${s.color})"><div class="what">${s.what}</div><p class="how">${s.how}</p></div>
@@ -360,6 +361,7 @@ function viewBody() {
   <section><div class="sechead"><h2>Tagespuls</h2></div><p class="lead">Puls nach Uhrzeit: gestern gegen deinen Median der letzten 30 Tage.</p><div class="chartbox"><canvas id="cHrDay"></canvas></div></section>
   <section><div class="sechead"><h2>Bewegung im Alltag</h2></div><p class="lead">Schritte je Tag und Minuten mit Puls ab 100 bpm, letzte 30 Tage.</p><div class="chartbox"><canvas id="cSteps"></canvas></div></section>
   <section><div class="sechead"><h2>Zusammenhänge</h2></div>${insightsHtml((H.insights || []).filter((x) => x.area === "koerper"))}</section>
+  <section><div class="sechead"><h2>Infekt-Warnung im Check</h2></div>${infectionCheckHtml()}</section>
   <section><div class="sechead"><h2>Alkohol und Erholung</h2></div>${alcoholHtml()}</section>`;
   bindAlcoholUpload();
 

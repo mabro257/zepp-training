@@ -141,6 +141,8 @@ Erinnerung: Web Push um 21 Uhr deutscher Zeit, nur wenn für heute noch nichts e
 
 Infekt-Signal: Nach jedem Sync prüft `lib/infection.mjs` dieselbe Regel wie die App (mindestens zwei von Ruhepuls ≥ +3 bpm bzw. 1,5 × Schwankung über Basis, Hauttemperatur ≥ +0,3 °C, HRV ≤ Basis − 1,5 × Schwankung). Trifft sie zu, geht eine Push-Nachricht an alle Abos, höchstens einmal je Messtag (`meta.infectionNotifiedFor`). Der tägliche Sync läuft um 07:00/08:00 Uhr, die Nachricht kommt also morgens.
 
+Gegencheck: Jedes Signal wird im Blob `signals` gemerkt. Die App fragt am Signaltag „Wie fühlst du dich?“ (Fit, Angeschlagen, Krank) und 2–5 Tage danach „Bist du krank geworden?“; zwei Tage nach dem Signal kommt dazu eine Push-Nachfrage, falls noch offen. „Ich bin krank“ im Tagebuch-Kasten meldet Krankheit jederzeit. Antworten über `/api/checkin` im Blob `checkins`. Der Reiter Körper zeigt unter „Infekt-Warnung im Check“: Signale, davon krank geworden (Nachfrage Ja oder „krank“ bis 3 Tage danach), Fehlalarme, Krankheitsphasen ohne Signal bis 3 Tage davor.
+
 Benötigte Environment Variables (einmalig, danach neu deployen):
 
 | Variable | Wert |
