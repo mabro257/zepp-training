@@ -24,9 +24,10 @@ function prepare(data) {
     const zt = w.zones ? w.zones.reduce((a, b) => a + b, 0) : 0;
     w.hardShare = zt ? (w.zones[3] + w.zones[4]) / zt : w.avgHr ? (w.avgHr / max >= .82 ? .5 : 0) : 0;
     w.easyShare = zt ? (w.zones[0] + w.zones[1]) / zt : w.avgHr ? (w.avgHr / max < .72 ? 1 : 0) : null;
-    if (w.gapSeries) w.gapSpeed = mean(w.gapSeries.map(([, v]) => v));
+    // Vom Server vorgerechnet (w.drv, lib/derive.mjs), sonst hier aus den Verläufen (Beispieldaten)
+    if (w.drv) w.gapSpeed = w.drv.gapSpeed; else if (w.gapSeries) w.gapSpeed = mean(w.gapSeries.map(([, v]) => v));
     if (w.sport === "run" && w.avgHr && w.distanceM > 1000) w.ef = ((w.gapSpeed ? w.gapSpeed * 60 : w.distanceM / (w.durationSec / 60))) / w.avgHr;
-    w.decoupling = decoupling(w);
+    w.decoupling = w.drv ? (w.sport === "indoor" ? null : w.drv.dec) : decoupling(w);
   }
   const runs = ws.filter((w) => w.ef);
   runs.forEach((w, i) => {
@@ -297,12 +298,12 @@ function bestKm(runs, k) {
 
 function perfAnalysis(P) {
   const runs = P.ws.filter((w) => w.sport === "run");
-  for (const w of runs) w.best = bestEfforts(w);
+  for (const w of runs) w.best = w.drv ? (w.drv.best ? Object.fromEntries(Object.entries(w.drv.best).map(([D, b]) => [D, { ...b, id: w.id, date: w.date }])) : null) : bestEfforts(w);
   const hrMax = P.hr.byFam.run.value;
   // Referenzpuls dort, wo du tatsächlich läufst: Median der Ø-Pulse der letzten 90 Tage, ±10 bpm
   const mid = round5(median(runs.filter((w) => w.date > addDays(today(), -90)).map((w) => w.avgHr)) ?? .78 * hrMax);
   const refs = [mid - 10, mid, mid + 10];
-  for (const w of runs) w.pah = Object.fromEntries(refs.map((r) => [r, paceAtHr(w, r)]));
+  for (const w of runs) w.pah = Object.fromEntries(refs.map((r) => [r, w.drv ? w.drv.pah?.[r] ?? null : paceAtHr(w, r)]));
   const t = today();
   const within = (from, to) => runs.filter((w) => w.date > from && w.date <= to);
   const bests90 = aggregateBests(within(addDays(t, -90), t));
@@ -556,6 +557,7 @@ function rowHtml(w) {
 
 // ---------- Detail ----------
 function viewDetail(w) {
+  fetchWorkoutSeries(w); // Verläufe erst jetzt laden; zeichnet die Ansicht neu, sobald sie da sind
   document.getElementById("title").textContent = `${SPORTS[w.sport].label} · ${fmtDate(w.date)}`;
   const fam = SPORTS[w.sport].fam, isRun = fam === "run";
   const day = P.days[w.date] || {}, bR = baseline(P.days, w.date, "rhr"), bS = baseline(P.days, w.date, "sleepMin");
@@ -607,7 +609,7 @@ function viewDetail(w) {
     </section>
     <section>
       <div class="sechead"><h2>Pulsverlauf</h2></div>
-      ${w.hrSeries ? `<div class="chartbox tall"><canvas id="cHr" aria-label="Pulsverlauf über die Dauer der Einheit mit Pulszonen"></canvas></div>` : `<p class="muted">Kein Pulsverlauf für diese Einheit vorhanden${w.hrBins ? " (wird beim nächsten Sync nachgeladen)" : ""}.</p>`}
+      ${w.hrSeries ? `<div class="chartbox tall"><canvas id="cHr" aria-label="Pulsverlauf über die Dauer der Einheit mit Pulszonen"></canvas></div>` : (w.hasSeries && !w._seriesError ? `<p class="muted">Pulsverlauf wird geladen …</p>` : w._seriesError ? `<p class="muted">Pulsverlauf konnte nicht geladen werden. Später erneut öffnen.</p>` : `<p class="muted">Kein Pulsverlauf für diese Einheit vorhanden${w.hrBins ? " (wird beim nächsten Sync nachgeladen)" : ""}.</p>`)}
     </section>
     ${w.zones ? `<section><div class="sechead"><h2>Zeit in Zonen</h2></div><div class="chartbox"><canvas id="cWZones"></canvas></div></section>` : ""}
     ${w.splits && w.splits.length >= 2 ? `<section><div class="sechead"><h2>Kilometer</h2></div>

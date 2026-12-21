@@ -39,6 +39,12 @@ Gespeichert wird in Netlify Blobs: `workouts`, `days` (Schlaf inkl. Phasen und U
 
 Das Token läuft nach einiger Zeit ab. Das Dashboard zeigt dann einen Hinweis. Neues Token eintragen, neu deployen (Env-Änderungen greifen erst nach Deploy), `/api/sync?key=…` aufrufen.
 
+## Laden und Zwischenspeicher
+
+- `/api/data` liefert die Einheiten ohne Puls-, Tempo- und Steigungsverläufe. Was die Auswertungen daraus brauchen (Entkopplung, Bestleistungen, Pace bei Puls, steigungsbereinigtes Tempo, Maximalpuls), rechnet `lib/derive.mjs` vor und schickt es als `drv` mit. Gleiche Logik wie in `public/js/training.js`: wer dort rechnet, muss beide Stellen ändern. Die Verläufe einer Einheit holt die Detailansicht über `/api/workout?id=`.
+- `/api/data` und `/api/health` geben einen Stand (`version`, aus den ETags der Blobs) mit. Schickt die App ihn im Header `x-have` zurück und hat sich nichts geändert, kommt nur `{ unchanged: true }`.
+- Die App speichert den letzten Stand und geladene Verläufe im Browser (IndexedDB `zepp`), zeigt ihn beim Öffnen sofort und gleicht im Hintergrund ab, auch beim Zurückkehren in die App. „Schlüssel löschen“ in den Einstellungen leert diesen Speicher.
+
 ## Reiter
 
 - **Heute:** ein Tagesurteil (Erholung zuerst / Locker bleiben / Normal erholt / Gut erholt) aus Ruhepuls, HRV, Schlaf gegen Bedarf, Hauttemperatur und Trainingsbelastung; Infekt-Warnung mit „Wie fühlst du dich?“; Tagebuch (abends oben); Trainingsempfehlung; Schlafenszeit für heute Abend; letzte 7 Tage; die 3 wichtigsten Erkenntnisse.

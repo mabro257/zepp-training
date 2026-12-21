@@ -193,7 +193,7 @@ function viewSettings() {
       <p class="note">${DATA?.demo ? `<a href="./">Zu deinen Daten</a>` : `<a href="?demo">App mit Beispieldaten ansehen</a>`}</p></div></section>`;
   bindAlcoholUpload();
   const kf = document.getElementById("keyForget");
-  if (kf) kf.onclick = () => { setKey(null); location.reload(); };
+  if (kf) kf.onclick = async () => { setKey(null); await store.clear(); location.reload(); }; // Schlüssel und gespeicherte Daten weg
   pushUi();
 }
 // ---------- Push ----------

@@ -53,7 +53,7 @@ function robustMax(values) {
   for (let i = 0; i < s.length - 1; i++) if (s[i] - s[i + 1] <= 8) return { value: Math.round(s[i]), n: s.length };
   return { value: Math.round(s[s.length - 1]), n: s.length };
 }
-const workoutMaxHr = (w) => w.hrSeries?.length ? Math.max(...w.hrSeries.map((x) => x[1])) : w.maxHr;
+const workoutMaxHr = (w) => w.drv?.maxHr ?? (w.hrSeries?.length ? Math.max(...w.hrSeries.map((x) => x[1])) : w.maxHr);
 function deriveHr(ws, days) {
   const recent = ws.filter((w) => w.date >= addDays(today(), -730));
   const global = robustMax(recent.map(workoutMaxHr)) || { value: 190, n: 0, fallback: true };
