@@ -105,7 +105,9 @@ async function doSync() {
       if (!r.ok) throw new Error(`Sync fehlgeschlagen (HTTP ${r.status})`);
       meta = await r.json(); added += meta.added || 0;
       if (!meta.ok || (!meta.detailsPending && !meta.historyPending)) break;
-      info.textContent = `Historie ${i + 1} …`;
+      // Fortschritt in voller Breite unter der Kopfzeile, der Knopf bleibt kurz
+      document.getElementById("syncProg")?.remove();
+      banner.insertAdjacentHTML("afterbegin", `<div class="banner" id="syncProg">Ältere Daten werden nachgeladen, Durchgang ${i + 1}. Das kann ein paar Durchgänge dauern.</div>`);
     }
     await loadAll();
     renderMeta(DATA.meta, false); compute(); route();
@@ -114,7 +116,7 @@ async function doSync() {
   } catch (e) {
     banner.insertAdjacentHTML("afterbegin", `<div class="banner">${e.message}</div>`);
     renderMeta(DATA?.meta, false);
-  } finally { btn.classList.remove("busy"); }
+  } finally { btn.classList.remove("busy"); document.getElementById("syncProg")?.remove(); }
 }
 
 async function init() {
