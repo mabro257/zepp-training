@@ -202,7 +202,10 @@ function dayStatus() {
 }
 
 // ---------- Gemeinsame Bausteine ----------
-const metricCard = (val, label, sub = "", cls = "") => `<div class="card ${cls}"><b>${val}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
+// jump: id eines Abschnitts weiter unten; die Kachel wird dann zum Link dorthin
+const metricCard = (val, label, sub = "", cls = "", jump = "") => jump
+  ? `<a class="card link ${cls}" href="#" data-jump="${jump}"><b>${val}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ""}<i class="go" aria-hidden="true">↓</i></a>`
+  : `<div class="card ${cls}"><b>${val}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
 const deltaTxt = (v, b, unit, d = 0, invert = false) => { if (v == null || !b) return ""; const x = v - b.m; if (Math.abs(x) < (d ? .05 : .5)) return `<span class="muted">wie üblich</span>`; const good = invert ? x < 0 : x > 0; return `<span class="${good ? "up" : "down"}">${sg(x, d)} ${unit}</span> zum Basiswert`; };
 const insightsHtml = (list) => list.length ? `<ul class="insights">${list.map((x) => `<li class="${x.cls}"><h3>${x.title}</h3><p>${x.text}</p><small>${x.meta}</small></li>`).join("")}</ul>` : `<p class="muted">Noch zu wenig Daten. Zusammenhänge erscheinen ab 4–6 Fällen je Vergleichsgruppe.</p>`;
 const bandOf = (dates, fn) => { const lo = [], hi = [], mid = []; for (const d of dates) { const b = fn(d); mid.push(b ? b.m : null); lo.push(b ? b.m - b.spread : null); hi.push(b ? b.m + b.spread : null); } return { lo, hi, mid }; };
@@ -236,10 +239,10 @@ function viewHome() {
       <p class="state-sub">${rs.state[1]}</p>
       <ul class="reasons">${rs.reasons.map(([c, x]) => `<li class="${c}">${x}</li>`).join("")}</ul>
       <div class="stats">
-        <div class="stat"><b>${fmtH(day.sleepMin)}</b><span>Schlaf${day.sleepScore ? `, Score ${day.sleepScore}` : ""}</span></div>
-        <div class="stat"><b>${day.rhr ?? "–"}</b><span>Ruhepuls${br && day.rhr ? ` ${sg(day.rhr - br.m)}` : ""}</span></div>
-        ${vt.hrv ? `<div class="stat"><b>${nf(vt.hrv)}</b><span>HRV ms${bh ? ` ${sg(vt.hrv - bh.m)}` : ""}</span></div>` : `<div class="stat"><b>${fmtH(day.deepMin)}</b><span>Tiefschlaf</span></div>`}
-        <div class="stat"><b>${y.steps ? nf(y.steps) : "–"}</b><span>Schritte gestern</span></div>
+        <a class="stat" href="#schlaf"><b>${fmtH(day.sleepMin)}</b><span>Schlaf${day.sleepScore ? `, Score ${day.sleepScore}` : ""}</span></a>
+        <a class="stat" href="#koerper"><b>${day.rhr ?? "–"}</b><span>Ruhepuls${br && day.rhr ? ` ${sg(day.rhr - br.m)}` : ""}</span></a>
+        ${vt.hrv ? `<a class="stat" href="#koerper"><b>${nf(vt.hrv)}</b><span>HRV ms${bh ? ` ${sg(vt.hrv - bh.m)}` : ""}</span></a>` : `<a class="stat" href="#schlaf"><b>${fmtH(day.deepMin)}</b><span>Tiefschlaf</span></a>`}
+        <a class="stat" href="#koerper/${addDays(t, -1)}"><b>${y.steps ? nf(y.steps) : "–"}</b><span>Schritte gestern</span></a>
       </div>
       ${rs.ref && rs.ref !== t ? `<p class="note">Werte vom ${fmtDate(rs.ref)}, die Uhr hat heute noch nicht synchronisiert.</p>` : ""}
     </section>
@@ -272,25 +275,27 @@ function viewHome() {
 }
 
 // ---------- Schlaf ----------
-function viewSleep() {
-  const d = HEALTH.days, nights = Object.keys(d).filter((x) => d[x].sleepMin).sort();
+function viewSleep(sel) {
+  const d = HEALTH.days, nights = Object.keys(d).filter((x) => d[x].sleepMin && x <= today()).sort();
   if (!nights.length) { document.getElementById("view").innerHTML = `<div class="empty"><h2>Noch keine Schlafdaten</h2><p class="muted">Sobald die Uhr Schlaf synchronisiert hat, erscheint er hier.</p></div>`; return; }
-  const last = nights.at(-1), n = d[last], bs = baseline(d, last, "sleepMin");
+  const latest = nights.at(-1), last = nights.includes(sel) ? sel : latest, n = d[last], bs = baseline(d, last, "sleepMin");
+  SEL_DAY = last === latest ? null : last;
   document.getElementById("view").innerHTML = `
   <section>
-    <div class="sechead"><h2>Letzte Nacht</h2><span class="muted small">${fmtDate(last, { weekday: "long", day: "numeric", month: "long" })}</span></div>
+    ${dayNav("schlaf", last, nights, "Letzte Nacht", "Zur letzten Nacht")}
+    ${dayFlags(last, true)}
     <div class="cards3">
-      ${metricCard(fmtH(n.sleepMin), "Schlafdauer", deltaTxt(n.sleepMin, bs, "min"))}
-      ${metricCard(n.sleepScore ?? "–", "Schlafscore", "")}
-      ${metricCard(n.bed ? `${fmtClock2(clockH(n.bed))}–${fmtClock2(clockH(n.wake))}` : "–", "Im Bett", "")}
-      ${metricCard(fmtH(n.deepMin), "Tiefschlaf", n.sleepMin ? `${nf(n.deepMin / n.sleepMin * 100)} %` : "")}
-      ${metricCard(fmtH(n.remMin), "REM", n.sleepMin ? `${nf(n.remMin / n.sleepMin * 100)} %` : "")}
+      ${metricCard(fmtH(n.sleepMin), "Schlafdauer", deltaTxt(n.sleepMin, bs, "min"), "", "sec-dur")}
+      ${metricCard(n.sleepScore ?? "–", "Schlafscore", "", "", "sec-score")}
+      ${metricCard(n.bed ? `${fmtClock2(clockH(n.bed))}–${fmtClock2(clockH(n.wake))}` : "–", "Im Bett", "", "", "sec-rhythm")}
+      ${metricCard(fmtH(n.deepMin), "Tiefschlaf", n.sleepMin ? `${nf(n.deepMin / n.sleepMin * 100)} %` : "", "", "sec-phases")}
+      ${metricCard(fmtH(n.remMin), "REM", n.sleepMin ? `${nf(n.remMin / n.sleepMin * 100)} %` : "", "", "sec-phases")}
       ${metricCard(n.awakeMin != null ? `${n.awakeMin} min` : "–", "Wach", "")}
     </div>
     ${n.stages ? `<div class="panel" style="margin-top:12px">${hypnogram(n)}</div>` : ""}
   </section>
   <section>
-    <div class="sechead"><h2>Dein Schlafkonto</h2></div>
+    <div class="sechead"><h2>Dein Schlafkonto</h2>${SEL_DAY ? `<span class="muted small">Stand heute</span>` : ""}</div>
     <div class="cards3">
       ${metricCard(fmtH(H.need), "Geschätzter Bedarf", H.needSource)}
       ${metricCard(H.debt == null ? "–" : H.debt <= 0 ? "ausgeglichen" : fmtH(H.debt), "Defizit 7 Nächte", H.debt > 60 ? `<span class="down">Nachholen über einige frühere Abende</span>` : "")}
@@ -298,18 +303,18 @@ function viewSleep() {
     </div>
     <div class="chartbox" style="margin-top:12px"><canvas id="cDebt"></canvas></div>
   </section>
-  <section><div class="sechead"><h2>Dauer und Schlafphasen</h2></div><p class="lead">Letzte 60 Nächte. Gestrichelt: dein geschätzter Bedarf.</p><div class="chartbox"><canvas id="cSleepDur"></canvas></div>
-    <h3 style="margin-top:18px">Schlafscore</h3><p class="lead">Dieselben Nächte, Skala 0–100.</p><div class="chartbox short"><canvas id="cSleepScore"></canvas></div></section>
-  <section><div class="sechead"><h2>Schlafrhythmus</h2></div><p class="lead">Jeder Balken reicht vom Einschlafen bis zum Aufwachen. Orange: Nächte vor Wochenendtagen.</p><div class="chartbox tall"><canvas id="cRhythm"></canvas></div></section>
+  <section id="sec-dur"><div class="sechead"><h2>Dauer und Schlafphasen</h2></div><p class="lead">Letzte 60 Nächte. Gestrichelt: dein geschätzter Bedarf.</p><div class="chartbox"><canvas id="cSleepDur"></canvas></div>
+    <h3 style="margin-top:18px" id="sec-score">Schlafscore</h3><p class="lead">Dieselben Nächte, Skala 0–100.</p><div class="chartbox short"><canvas id="cSleepScore"></canvas></div></section>
+  <section id="sec-rhythm"><div class="sechead"><h2>Schlafrhythmus</h2></div><p class="lead">Jeder Balken reicht vom Einschlafen bis zum Aufwachen. Orange: Nächte vor Wochenendtagen.</p><div class="chartbox tall"><canvas id="cRhythm"></canvas></div></section>
   <section><div class="sechead"><h2>Nach Wochentag</h2></div><p class="lead">Median der letzten 90 Nächte, Wochentag = Morgen nach der Nacht.</p><div class="panel tablewrap"><table id="tWd"></table></div></section>
-  <section><div class="sechead"><h2>Schlafphasen im Verlauf</h2></div><p class="lead">Anteil von Tief- und REM-Schlaf, gleitender 7-Tage-Schnitt.</p><div class="chartbox"><canvas id="cPhases"></canvas></div></section>
+  <section id="sec-phases"><div class="sechead"><h2>Schlafphasen im Verlauf</h2></div><p class="lead">Anteil von Tief- und REM-Schlaf, gleitender 7-Tage-Schnitt.</p><div class="chartbox"><canvas id="cPhases"></canvas></div></section>
   <section><div class="sechead"><h2>Zusammenhänge</h2></div>${moreLink("schlaf", "Was deinen Schlaf beeinflusst, steht")}</section>`;
 
   // Defizit-Verlauf
   const d14 = lastN(14);
   mk("cDebt", { type: "bar", data: { labels: d14.map((x) => fmtDate(x, { weekday: "short" })), datasets: [{ label: "Abweichung vom Bedarf", data: d14.map((x) => d[x]?.sleepMin != null ? d[x].sleepMin - H.need : null), backgroundColor: d14.map((x) => (d[x]?.sleepMin ?? H.need) >= H.need ? css("--pos") : css("--neg")) }] },
     options: baseOpts({ plugins: { legend: { display: false }, tooltip: { callbacks: { title: (i) => fmtDate(d14[i[0].dataIndex], { weekday: "long", day: "numeric", month: "short" }), label: (c) => `${sg(c.parsed.y)} min zum Bedarf` } } },
-      scales: { x: { title: ax("Nacht vor dem Tag"), grid: { display: false } }, y: { title: ax("Minuten zum Bedarf") } } }) });
+      scales: { x: { title: ax("Nacht vor dem Tag"), grid: { display: false } }, y: { title: ax("Minuten zum Bedarf") } } }) }, { dates: d14, night: true });
   // Dauer und Score
   const s60 = lastN(60), sm = (k) => s60.map((x) => d[x]?.[k] != null ? d[x][k] / 60 : null);
   const light = s60.map((x) => d[x]?.sleepMin != null ? (d[x].sleepMin - (d[x].deepMin || 0) - (d[x].remMin || 0)) / 60 : null);
@@ -320,14 +325,14 @@ function viewSleep() {
       { type: "line", label: "Bedarf", data: s60.map(() => H.need / 60), borderColor: css("--ink"), borderDash: [5, 4], borderWidth: 1, pointRadius: 0, yAxisID: "y", order: 1 },
     ] },
     options: baseOpts({ scales: { x: { stacked: true, title: ax("Morgen nach der Nacht"), grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { stacked: true, title: ax("Schlaf (Stunden)") } },
-      plugins: { legend: legendBottom, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmtH(c.parsed.y * 60)}` } } } }) });
+      plugins: { legend: legendBottom, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmtH(c.parsed.y * 60)}` } } } }) }, { dates: s60, night: true });
   mk("cSleepScore", { type: "line", data: { labels: s60.map((x) => fmtDate(x)), datasets: [{ label: "Schlafscore", data: s60.map((x) => d[x]?.sleepScore ?? null), borderColor: css("--ink"), borderWidth: 2, pointRadius: 1.5, spanGaps: true, tension: .25 }] },
-    options: baseOpts({ plugins: { legend: { display: false } }, scales: { x: { title: ax("Morgen nach der Nacht"), grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { title: ax("Score"), suggestedMin: 40, max: 100 } } }) });
+    options: baseOpts({ plugins: { legend: { display: false } }, scales: { x: { title: ax("Morgen nach der Nacht"), grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { title: ax("Score"), suggestedMin: 40, max: 100 } } }) }, { dates: s60, night: true });
   // Rhythmus: schwebende Balken Einschlafen bis Aufwachen
   const r30 = lastN(42).filter((x) => d[x]?.bed && d[x]?.wake);
   if (r30.length) mk("cRhythm", { type: "bar", data: { labels: r30.map((x) => fmtDate(x, { weekday: "short", day: "2-digit", month: "2-digit" })), datasets: [{ label: "Im Bett", data: r30.map((x) => { const b = bedH(d[x].bed); let w = clockH(d[x].wake); if (w + 24 <= b + 1) w += 48; else w += 24; return [b, w]; }), backgroundColor: r30.map((x) => isFree(x) ? css("--fatigue") : css("--z2")), borderRadius: 3 }] },
     options: baseOpts({ plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${fmtClock2(c.raw[0])} bis ${fmtClock2(c.raw[1])}` } } },
-      scales: { x: { title: ax("Morgen nach der Nacht"), grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { reverse: true, min: Math.floor(Math.min(...r30.map((x) => bedH(d[x].bed)))) - 1, max: Math.ceil(Math.max(...r30.map((x) => clockH(d[x].wake) + 24))) + 1, title: ax("Uhrzeit"), ticks: { stepSize: 1, callback: (v) => fmtClock2(v) } } } }) });
+      scales: { x: { title: ax("Morgen nach der Nacht"), grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { reverse: true, min: Math.floor(Math.min(...r30.map((x) => bedH(d[x].bed)))) - 1, max: Math.ceil(Math.max(...r30.map((x) => clockH(d[x].wake) + 24))) + 1, title: ax("Uhrzeit"), ticks: { stepSize: 1, callback: (v) => fmtClock2(v) } } } }) }, { dates: r30, night: true });
   else document.getElementById("cRhythm").parentElement.innerHTML = `<p class="muted">Einschlaf- und Aufwachzeiten werden ab dem nächsten Sync gespeichert.</p>`;
   // Wochentage
   const n90 = nights.filter((x) => x > addDays(today(), -90)), rows = WD.map((w, i) => { const xs = n90.filter((x) => wdIdx(x) === i); const tm = xs.filter((x) => d[x].bed); return [w, xs.length, median(xs.map((x) => d[x].sleepMin)), median(xs.map((x) => d[x].sleepScore)), tm.length ? median(tm.map((x) => bedH(d[x].bed))) : null, tm.length ? median(tm.map((x) => clockH(d[x].wake))) : null]; });
@@ -339,7 +344,8 @@ function viewSleep() {
       { label: "Tiefschlaf", data: roll7(share("deepMin")), borderColor: css("--indoor"), borderWidth: 2, pointRadius: 0, spanGaps: true, tension: .3 },
       { label: "REM", data: roll7(share("remMin")), borderColor: css("--z2"), borderWidth: 2, pointRadius: 0, spanGaps: true, tension: .3 },
     ] }, options: baseOpts({ scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 7 } }, y: { title: ax("Anteil am Schlaf (%)"), ticks: { callback: (v) => v + " %" } } },
-      plugins: { legend: legendBottom, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${nf(c.parsed.y)} %` } } } }) });
+      plugins: { legend: legendBottom, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${nf(c.parsed.y)} %` } } } }) }, { dates: p90, night: true });
+  bindJumps(); bindDayNav("schlaf", nights);
 }
 
 // Schlafphasen einer Nacht als SVG: Zeilen Wach, REM, Leicht, Tief; Uhrzeit ab Einschlafen
@@ -358,56 +364,69 @@ function hypnogram(n) {
 }
 
 // ---------- Körper ----------
-function viewBody() {
+function viewBody(sel) {
   const d = HEALTH.days, v = HEALTH.vitals, hr = HEALTH.hrday, t = today();
-  const ref = [t, addDays(t, -1)].find((x) => d[x]?.rhr || v[x]) || t;
+  const latest = [t, addDays(t, -1)].find((x) => d[x]?.rhr || v[x]) || t;
+  const list = [...new Set([...Object.keys(d).filter((x) => d[x].rhr), ...Object.keys(v)])].filter((x) => x <= latest).sort();
+  if (!list.includes(latest)) list.push(latest);
+  const ref = list.includes(sel) ? sel : latest;
+  SEL_DAY = ref === latest ? null : ref;
   const br = baseline(d, ref, "rhr"), bh = vbase("hrv", ref);
+  // Tagespuls: gewählter Tag, sonst gestern (heute ist noch nicht vollständig)
+  const hrDay = SEL_DAY ? (hr[SEL_DAY]?.h ? SEL_DAY : null) : [addDays(t, -1), addDays(t, -2)].find((x) => hr[x]?.h);
+  const hrLabel = !hrDay ? "" : hrDay === addDays(t, -1) ? "gestern" : fmtDate(hrDay, { weekday: "long", day: "numeric", month: "long" });
+  // SpO2 misst die Uhr nicht jede Nacht: letzten Wert der 14 Tage davor zeigen, Abschnitt nur bei Messungen in 90 Tagen
+  const d90 = lastN(90), hasSpo2 = d90.some((x) => v[x]?.spo2);
+  const spo2Last = [...Array(15).keys()].map((i) => addDays(ref, -i)).find((x) => v[x]?.spo2);
   const cards = [
-    metricCard(d[ref]?.rhr ?? "–", "Ruhepuls (bpm)", deltaTxt(d[ref]?.rhr, br, "bpm", 0, true)),
-    hasAny("hrv") ? metricCard(v[ref]?.hrv ? nf(v[ref].hrv) : "–", term("hrv", "HRV nachts (ms)"), deltaTxt(v[ref]?.hrv, bh, "ms")) : "",
-    hasAny("tempDelta") ? metricCard(v[ref]?.tempDelta != null ? `${sg(v[ref].tempDelta, 1)} °C` : "–", "Hauttemperatur", "Abweichung zur eigenen Basis") : "",
-    hasAny("spo2") ? metricCard(v[ref]?.spo2 ? `${v[ref].spo2} %` : "–", "SpO₂", v[ref]?.odi != null ? `ODI ${nf(v[ref].odi, 1)}` : "") : "",
-    hasAny("stressAvg") ? metricCard(v[ref]?.stressAvg ?? "–", "Stress Ø", v[ref]?.stressMax ? `max ${v[ref].stressMax}` : "") : "",
+    metricCard(d[ref]?.rhr ?? "–", "Ruhepuls (bpm)", deltaTxt(d[ref]?.rhr, br, "bpm", 0, true), "", "sec-rhr"),
+    hasAny("hrv") ? metricCard(v[ref]?.hrv ? nf(v[ref].hrv) : "–", term("hrv", "HRV nachts (ms)"), deltaTxt(v[ref]?.hrv, bh, "ms"), "", "sec-hrv") : "",
+    hasAny("tempDelta") ? metricCard(v[ref]?.tempDelta != null ? `${sg(v[ref].tempDelta, 1)} °C` : "–", "Hauttemperatur", "Abweichung zur eigenen Basis", "", "sec-temp") : "",
+    hasSpo2 ? metricCard(spo2Last ? `${v[spo2Last].spo2} %` : "–", "SpO₂", [spo2Last && spo2Last !== ref ? `gemessen am ${fmtDate(spo2Last)}` : spo2Last ? "" : "keine Messung in 14 Tagen", v[ref]?.odi != null ? `ODI ${nf(v[ref].odi, 1)}` : ""].filter(Boolean).join(" · "), "", "sec-spo2") : "",
+    hasAny("stressAvg") ? metricCard(v[ref]?.stressAvg ?? "–", "Stress Ø", v[ref]?.stressMax ? `max ${v[ref].stressMax}` : "", "", "sec-stress") : "",
     hasAny("readiness") ? metricCard(v[ref]?.readiness ?? "–", term("readiness", "Readiness (Zepp)"), "") : "",
     hasAny("pai") ? metricCard(v[ref]?.paiTotal != null ? nf(v[ref].paiTotal) : "–", "PAI (7 Tage)", "") : "",
   ].filter(Boolean);
-  const missing = ["hrv", "tempDelta", "spo2", "stressAvg"].filter((k) => !hasAny(k));
+  const missing = ["hrv", "tempDelta", "stressAvg"].filter((k) => !hasAny(k));
   document.getElementById("view").innerHTML = `
-  <section><div class="sechead"><h2>Heute</h2><span class="muted small">${fmtDate(ref, { weekday: "long", day: "numeric", month: "long" })}</span></div>
+  <section>
+    ${dayNav("koerper", ref, list, "Heute", "Zu heute")}
+    ${dayFlags(ref, true)}
     <div class="cards3">${cards.join("")}</div>
-    ${missing.length === 4 ? `<p class="note">HRV, Hauttemperatur, SpO₂ und Stress hat die Zepp-Cloud bisher nicht geliefert. Sie erscheinen automatisch, sobald der Sync sie findet.</p>` : ""}
+    ${missing.length === 3 ? `<p class="note">HRV, Hauttemperatur und Stress hat die Zepp-Cloud bisher nicht geliefert. Sie erscheinen automatisch, sobald der Sync sie findet.</p>` : ""}
+    ${hasSpo2 ? "" : `<p class="note">SpO₂: keine Messung in den letzten 90 Tagen. Die Uhr misst nachts nur, wenn in der Zepp-App unter Gesundheitsüberwachung die Sauerstoffmessung im Schlaf eingeschaltet ist.</p>`}
   </section>
-  <section><div class="sechead"><h2>Ruhepuls</h2></div><p class="lead">Nacht-Ruhepuls der letzten 90 Tage. Das Band ist dein persönlicher Normalbereich (30-Tage-Median ± typische Schwankung). Krankheitstage und die 3 Tage danach zählen nicht dazu.</p><div class="chartbox"><canvas id="cRhr"></canvas></div></section>
-  ${hasAny("hrv") ? `<section><div class="sechead"><h2>HRV</h2></div><p class="lead">Herzfrequenzvariabilität im Schlaf. Höher ist besser erholt, wichtig ist die Abweichung vom eigenen Band.</p><div class="chartbox"><canvas id="cHrv"></canvas></div></section>` : ""}
-  ${hasAny("tempDelta") ? `<section><div class="sechead"><h2>Hauttemperatur</h2></div><p class="lead">Abweichung von deiner Basis. Ab ${sg(infTh().temp, 2)} °C zusammen mit einem zweiten Signal ein frühes Infektsignal.</p><div class="chartbox"><canvas id="cTemp"></canvas></div></section>` : ""}
-  ${hasAny("spo2") ? `<section><div class="sechead"><h2>Sauerstoffsättigung</h2></div><div class="chartbox"><canvas id="cSpo2"></canvas></div></section>` : ""}
-  ${hasAny("stressAvg") ? `<section><div class="sechead"><h2>Stress</h2></div><p class="lead">Tagesmittel und Abendwert (ab 18 Uhr), Skala 0–100.</p><div class="chartbox"><canvas id="cStress"></canvas></div></section>` : ""}
-  <section><div class="sechead"><h2>Tagespuls</h2></div><p class="lead">Puls nach Uhrzeit: gestern gegen deinen Median der letzten 30 Tage.</p><div class="chartbox"><canvas id="cHrDay"></canvas></div></section>
+  <section id="sec-rhr"><div class="sechead"><h2>Ruhepuls</h2></div><p class="lead">Nacht-Ruhepuls der letzten 90 Tage. Das Band ist dein persönlicher Normalbereich (30-Tage-Median ± typische Schwankung). Krankheitstage und die 3 Tage danach zählen nicht dazu.</p><div class="chartbox"><canvas id="cRhr"></canvas></div></section>
+  ${hasAny("hrv") ? `<section id="sec-hrv"><div class="sechead"><h2>HRV</h2></div><p class="lead">Herzfrequenzvariabilität im Schlaf. Höher ist besser erholt, wichtig ist die Abweichung vom eigenen Band.</p><div class="chartbox"><canvas id="cHrv"></canvas></div></section>` : ""}
+  ${hasAny("tempDelta") ? `<section id="sec-temp"><div class="sechead"><h2>Hauttemperatur</h2></div><p class="lead">Abweichung von deiner Basis. Ab ${sg(infTh().temp, 2)} °C zusammen mit einem zweiten Signal ein frühes Infektsignal.</p><div class="chartbox"><canvas id="cTemp"></canvas></div></section>` : ""}
+  ${hasSpo2 ? `<section id="sec-spo2"><div class="sechead"><h2>Sauerstoffsättigung</h2></div><p class="lead">Nur Nächte mit Messung, Punkte sind nicht verbunden.</p><div class="chartbox short"><canvas id="cSpo2"></canvas></div></section>` : ""}
+  ${hasAny("stressAvg") ? `<section id="sec-stress"><div class="sechead"><h2>Stress</h2></div><p class="lead">Tagesmittel und Abendwert (ab 18 Uhr), Skala 0–100.</p><div class="chartbox"><canvas id="cStress"></canvas></div></section>` : ""}
+  <section><div class="sechead"><h2>Tagespuls</h2></div><p class="lead">${hrDay ? `Puls nach Uhrzeit: ${hrLabel} gegen deinen Median der letzten 30 Tage.` : "Für diesen Tag gibt es keinen Tagespuls. Zu sehen ist dein Median der letzten 30 Tage."}</p><div class="chartbox"><canvas id="cHrDay"></canvas></div></section>
   <section><div class="sechead"><h2>Bewegung im Alltag</h2></div><p class="lead">Schritte je Tag, letzte 30 Tage.</p><div class="chartbox short"><canvas id="cSteps"></canvas></div>
     <h3 style="margin-top:18px">Aktive Minuten</h3><p class="lead">Minuten je Tag mit Puls ab 100 bpm, gleiche Tage.</p><div class="chartbox short"><canvas id="cActive"></canvas></div></section>
   <section><div class="sechead"><h2>Zusammenhänge</h2></div>${moreLink("koerper", "Stress, HRV-Trend, Alkohol und Infekt-Check stehen")}</section>`;
 
-  const d90 = lastN(90), lab = d90.map((x) => fmtDate(x));
+  const lab = d90.map((x) => fmtDate(x));
   const rb = bandOf(d90, (x) => baseline(d, x, "rhr"));
   mk("cRhr", { data: { labels: lab, datasets: [...bandSets(rb, css("--neg")),
       { type: "line", label: "Ruhepuls", data: d90.map((x) => d[x]?.rhr ?? null), borderColor: css("--neg"), borderWidth: 2, pointRadius: 1.5, spanGaps: true, tension: .25, order: 1 }] },
-    options: baseOpts({ plugins: { legend: hideLo }, scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 7 } }, y: { title: ax("Ruhepuls (bpm)") } } }) });
+    options: baseOpts({ plugins: { legend: hideLo }, scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 7 } }, y: { title: ax("Ruhepuls (bpm)") } } }) }, { dates: d90, night: true });
   if (hasAny("hrv")) { const hb = bandOf(d90, (x) => vbase("hrv", x)), hv = d90.map((x) => v[x]?.hrv ?? null);
     mk("cHrv", { data: { labels: lab, datasets: [...bandSets(hb, css("--ride")),
       { type: "line", label: "HRV", data: hv, borderColor: css("--ride"), borderWidth: 1, pointRadius: 2, spanGaps: true, order: 2 },
       { type: "line", label: "7-Tage-Schnitt", data: hv.map((_, i) => mean(hv.slice(Math.max(0, i - 6), i + 1))), borderColor: css("--ink"), borderWidth: 2, pointRadius: 0, spanGaps: true, tension: .3, order: 1 }] },
-      options: baseOpts({ plugins: { legend: hideLo }, scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 7 } }, y: { title: ax("HRV (ms)") } } }) }); }
+      options: baseOpts({ plugins: { legend: hideLo }, scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 7 } }, y: { title: ax("HRV (ms)") } } }) }, { dates: d90, night: true }); }
   if (hasAny("tempDelta")) mk("cTemp", { type: "bar", data: { labels: lab, datasets: [{ label: "Abweichung", data: d90.map((x) => v[x]?.tempDelta ?? null), backgroundColor: d90.map((x) => (v[x]?.tempDelta ?? 0) >= infTh().temp ? css("--neg") : css("--z2")) }] },
-    options: baseOpts({ plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${sg(c.parsed.y, 2)} °C` } } }, scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 7 } }, y: { title: ax("Abweichung (°C)"), ticks: { callback: (x) => sg(x, 1) } } } }) });
-  if (hasAny("spo2")) mk("cSpo2", { type: "line", data: { labels: lab, datasets: [{ label: "SpO₂", data: d90.map((x) => v[x]?.spo2 ?? null), borderColor: css("--run"), borderWidth: 2, pointRadius: 2, spanGaps: true }] },
-    options: baseOpts({ plugins: { legend: { display: false } }, scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 7 } }, y: { suggestedMin: 90, max: 100, title: ax("SpO₂ (%)") } } }) });
+    options: baseOpts({ plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${sg(c.parsed.y, 2)} °C` } } }, scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 7 } }, y: { title: ax("Abweichung (°C)"), ticks: { callback: (x) => sg(x, 1) } } } }) }, { dates: d90, night: true });
+  if (hasSpo2) mk("cSpo2", { type: "line", data: { labels: lab, datasets: [{ label: "SpO₂", data: d90.map((x) => v[x]?.spo2 ?? null), borderColor: css("--run"), backgroundColor: css("--run"), showLine: false, pointRadius: 3 }] },
+    options: baseOpts({ plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `SpO₂ ${c.parsed.y} %` } } }, scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 7 } }, y: { suggestedMin: 90, max: 100, title: ax("SpO₂ (%)") } } }) }, { dates: d90, night: true });
   if (hasAny("stressAvg")) { const d30 = lastN(30);
     mk("cStress", { data: { labels: d30.map((x) => fmtDate(x)), datasets: [
       { type: "bar", label: "Tagesmittel", data: d30.map((x) => v[x]?.stressAvg ?? null), backgroundColor: css("--z3"), order: 2 },
       { type: "line", label: "Abend", data: d30.map((x) => v[x]?.stressEve ?? null), borderColor: css("--neg"), borderWidth: 2, pointRadius: 2, spanGaps: true, order: 1 }] },
-      options: baseOpts({ scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { min: 0, max: 100, title: ax("Stress (0–100)") } } }) }); }
+      options: baseOpts({ scales: { x: { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 8 } }, y: { min: 0, max: 100, title: ax("Stress (0–100)") } } }) }, { dates: d30, night: false }); }
   // Tagespuls
-  const hrDates = lastN(30).filter((x) => hr[x]?.h), yd = [addDays(t, -1), addDays(t, -2)].find((x) => hr[x]?.h);
+  const hrDates = lastN(30).filter((x) => hr[x]?.h), yd = hrDay;
   if (hrDates.length) {
     const med = Array.from({ length: 24 }, (_, h) => median(hrDates.map((x) => hr[x].h[h])));
     mk("cHrDay", { type: "line", data: { labels: Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`), datasets: [
@@ -418,10 +437,11 @@ function viewBody() {
   const s30 = lastN(30), act = s30.map((x) => hr[x]?.bins ? Object.entries(hr[x].bins).filter(([b]) => Number(b) >= 100).reduce((s, [, m]) => s + m, 0) : null);
   const xs30 = { title: ax("Datum"), grid: { display: false }, ticks: { maxTicksLimit: 8 } };
   mk("cSteps", { type: "bar", data: { labels: s30.map((x) => fmtDate(x)), datasets: [{ label: "Schritte", data: s30.map((x) => d[x]?.steps ?? null), backgroundColor: css("--run") + "aa" }] },
-    options: baseOpts({ plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${nf(c.parsed.y)} Schritte` } } }, scales: { x: xs30, y: { title: ax("Schritte"), beginAtZero: true } } }) });
+    options: baseOpts({ plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${nf(c.parsed.y)} Schritte` } } }, scales: { x: xs30, y: { title: ax("Schritte"), beginAtZero: true } } }) }, { dates: s30, night: false });
   if (act.some((x) => x != null)) mk("cActive", { type: "bar", data: { labels: s30.map((x) => fmtDate(x)), datasets: [{ label: "Minuten ≥ 100 bpm", data: act, backgroundColor: css("--fatigue") }] },
-    options: baseOpts({ plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${nf(c.parsed.y)} min ab 100 bpm` } } }, scales: { x: xs30, y: { title: ax("Minuten"), beginAtZero: true } } }) });
+    options: baseOpts({ plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${nf(c.parsed.y)} min ab 100 bpm` } } }, scales: { x: xs30, y: { title: ax("Minuten"), beginAtZero: true } } }) }, { dates: s30, night: false });
   else document.getElementById("cActive").parentElement.innerHTML = `<p class="muted">Aktive Minuten erscheinen, sobald der Tagespuls geladen ist.</p>`;
+  bindJumps(); bindDayNav("koerper", list);
 }
 
 // ---------- Erkenntnisse: alle Zusammenhänge an einem Ort ----------
@@ -434,11 +454,7 @@ function viewInsights() {
   <section id="ins-alk"><div class="sechead"><h2>Alkohol und Erholung</h2></div>${alcoholHtml()}</section>
   ${groups.map(([k, l]) => `<section id="ins-${k}"><div class="sechead"><h2>${l}</h2></div>${insightsHtml(all.filter((x) => x.area === k))}</section>`).join("")}
   <section id="ins-infekt"><div class="sechead"><h2>Infekt-Warnung im Check</h2></div>${infectionCheckHtml()}</section>`;
-  document.querySelectorAll("[data-jump]").forEach((a) => a.onclick = (e) => {
-    e.preventDefault();
-    const el = document.getElementById(a.dataset.jump), top = document.getElementById("appbar").getBoundingClientRect().bottom;
-    window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - top - 12, behavior: "smooth" });
-  });
+  bindJumps();
 }
 
 // ---------- Alkohol (manueller CSV-Import, kein Sync) ----------

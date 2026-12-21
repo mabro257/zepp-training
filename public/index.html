@@ -167,6 +167,30 @@ td.num,th.num{text-align:right}
 .card small{font-size:.75rem}
 .small{font-size:.85rem}
 .nw{white-space:nowrap}
+a.card{position:relative;color:inherit;text-decoration:none;display:block;transition:background .15s}
+a.card:hover{background:var(--line)}
+a.card .go{position:absolute;top:10px;right:11px;font-style:normal;font-size:.8rem;color:var(--muted)}
+a.stat{color:inherit;text-decoration:none}
+.daynav{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.daynav-t{flex:1;min-width:0;text-align:center}
+.daynav-t h2{margin:0;font-size:1.35rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.daynav .iconbtn{font-size:1.4rem;line-height:1;text-decoration:none;color:var(--ink)}
+.iconbtn.off{opacity:.3}
+.iconbtn.cal{position:relative}
+.daypick{position:absolute;inset:0;opacity:0;pointer-events:none;width:100%;height:100%}
+.dayflag{margin:-6px 0 12px;font-size:.85rem;font-weight:600;text-align:center}
+.marknote{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0 0;font-size:.78rem;color:var(--muted)}
+.mki{display:inline-flex;align-items:center;gap:5px}
+.mk{display:inline-block;width:10px;height:10px}
+.mk-sick{background:color-mix(in srgb,var(--muted) 45%,transparent)}
+.mk-rec{background:color-mix(in srgb,var(--muted) 22%,transparent)}
+.mk-alc{width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid var(--ink)}
+.mk-sel{width:0;height:12px;border-left:1px dashed var(--ink)}
+.diary.done .donerow{display:flex;align-items:center;gap:12px}
+.diary.done .donerow>div{flex:1}
+.diary.done .donerow .kicker{margin:0}
+.diary.done .donerow b{font-family:var(--display);font-size:1.2rem}
+.diary.done .ok{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--pos);color:#fff;font-weight:700;flex:none}
 /* Gesundheit */
 .btn{display:inline-block;background:var(--ink);color:var(--bg);text-decoration:none;font-weight:600;border-radius:999px;padding:9px 18px;font-size:.95rem;border:0;cursor:pointer}
 .subnav{display:flex;gap:6px;overflow-x:auto;margin:-4px 0 18px;scrollbar-width:none}

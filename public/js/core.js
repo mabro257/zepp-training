@@ -124,7 +124,81 @@ document.addEventListener("click", (e) => {
 const charts = {};
 let P, R, I, REC, DATA, H, currentFilter = "all";
 function destroyCharts() { Object.keys(charts).forEach((k) => { charts[k].destroy(); delete charts[k]; }); }
-function mk(id, cfg) { const el = document.getElementById(id); if (el) charts[id] = new Chart(el, cfg); }
+// mark = { dates, night }: Krankheit, Alkohol und gewählten Tag ins Diagramm zeichnen, Erklärung darunter
+function mk(id, cfg, mark) {
+  const el = document.getElementById(id); if (!el) return;
+  if (mark) {
+    const info = markInfo(mark.dates, mark.night);
+    if (info.some((m) => m.sick || m.alc || m.sel)) {
+      const pl = ((cfg.options ||= {}).plugins ||= {});
+      pl.marks = { info, sickColor: css("--muted"), ink: css("--ink") }; // grau: eigene Farbe, kollidiert nicht mit Datenreihen
+      if (info.some((m) => m.alc)) cfg.options.layout = { padding: { top: 10 } }; // Platz für die Alkohol-Dreiecke über der Fläche
+      ((pl.tooltip ||= {}).callbacks ||= {}).footer = (items) => { const m = info[items[0]?.dataIndex]; return m ? markText(m, mark.night) : ""; };
+      const has = (f) => info.some(f), it = (cls, txt) => `<span class="mki"><span class="mk ${cls}"></span>${txt}</span>`;
+      el.parentElement.insertAdjacentHTML("afterend", `<p class="marknote">${[
+        has((m) => m.sick === 2) ? it("mk-sick", "krank eingetragen") : "", has((m) => m.sick === 1) ? it("mk-rec", "3 Tage danach, zählen nicht zum Normalbereich") : "",
+        has((m) => m.alc) ? it("mk-alc", mark.night ? "Alkohol am Vorabend" : "Alkohol an dem Tag") : "", has((m) => m.sel) ? it("mk-sel", "gewählter Tag") : ""].join("")}</p>`);
+    }
+  }
+  charts[id] = new Chart(el, cfg);
+}
+// ---------- Markierungen: Krankheit, Alkohol, gewählter Tag ----------
+let SEL_DAY = null; // in Schlaf oder Körper gewählter Tag (null = aktueller)
+// night: Wert gehört zur Nacht vor dem Datum, Alkohol zählt dann vom Vortag
+function markInfo(dates, night) {
+  const alc = alcoholDays(), day = HEALTH.checkins?.day || {};
+  return dates.map((d) => { const a = alc[night ? addDays(d, -1) : d];
+    return { sick: day[d]?.value === 2 ? 2 : SICK.has(d) ? 1 : 0, alc: a?.a ? (a.lvl ? diaryLabel(a.lvl) : "ja") : null, sel: d === SEL_DAY }; });
+}
+const markText = (m, night) => [m.sick === 2 ? "Krank eingetragen" : m.sick ? "Kurz nach Krankheit" : "", m.alc ? `Alkohol ${night ? "am Vorabend" : "an dem Tag"}: ${m.alc}` : ""].filter(Boolean).join("\n");
+// Hinweiszeile für einen einzelnen Tag
+const dayFlags = (date, night) => { const t = markText(markInfo([date], night)[0], night); return t ? `<p class="dayflag">${t.replace("\n", " · ")}</p>` : ""; };
+const marksPlugin = {
+  id: "marks",
+  beforeDatasetsDraw(c, _a, o) {
+    if (!o?.info) return;
+    const { ctx, chartArea: a, scales: { x } } = c, w = (a.right - a.left) / Math.max(1, o.info.length);
+    ctx.save(); ctx.fillStyle = o.sickColor;
+    o.info.forEach((m, i) => { if (!m.sick) return; const cx = x.getPixelForValue(i); ctx.globalAlpha = m.sick === 2 ? .28 : .13; ctx.fillRect(Math.max(a.left, cx - w / 2), a.top, Math.min(w, a.right - cx + w / 2), a.bottom - a.top); });
+    ctx.restore();
+  },
+  afterDatasetsDraw(c, _a, o) {
+    if (!o?.info) return;
+    const { ctx, chartArea: a, scales: { x } } = c, hw = Math.max(2, Math.min(4, (a.right - a.left) / o.info.length / 2));
+    ctx.save(); ctx.fillStyle = o.ink; ctx.strokeStyle = o.ink; ctx.lineWidth = 1;
+    o.info.forEach((m, i) => {
+      const cx = x.getPixelForValue(i);
+      if (m.sel) { ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(cx, a.top); ctx.lineTo(cx, a.bottom); ctx.stroke(); ctx.setLineDash([]); }
+      if (m.alc) { ctx.beginPath(); ctx.moveTo(cx - hw, a.top - 9); ctx.lineTo(cx + hw, a.top - 9); ctx.lineTo(cx, a.top - 2); ctx.closePath(); ctx.fill(); }
+    });
+    ctx.restore();
+  },
+};
+// Kacheln und Sprunglinks: weich zum Abschnitt scrollen, Kopfzeile berücksichtigen
+function bindJumps() {
+  document.querySelectorAll("[data-jump]").forEach((a) => a.onclick = (e) => {
+    e.preventDefault();
+    const el = document.getElementById(a.dataset.jump); if (!el) return;
+    const top = document.getElementById("appbar").getBoundingClientRect().bottom;
+    window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - top - 12, behavior: "smooth" });
+  });
+}
+// Tagauswahl für Schlaf und Körper (Hash #schlaf/JJJJ-MM-TT); list = Tage mit Daten, aufsteigend
+function dayNav(tab, cur, list, nowLabel, backLabel) {
+  const latest = list.at(-1), i = list.indexOf(cur), href = (d) => `#${tab}${d === latest ? "" : "/" + d}`;
+  const btn = (d, lab, sym) => d ? `<a class="iconbtn" href="${href(d)}" aria-label="${lab}">${sym}</a>` : `<span class="iconbtn off" aria-hidden="true">${sym}</span>`;
+  const long = fmtDate(cur, { weekday: "long", day: "numeric", month: "long" });
+  return `<div class="daynav">${btn(list[i - 1], "Tag davor", "‹")}
+    <div class="daynav-t"><h2>${cur === latest ? nowLabel : long}</h2><span class="muted small">${cur === latest ? long : `<a href="#${tab}">${backLabel}</a>`}</span></div>
+    ${btn(list[i + 1], "Tag danach", "›")}
+    <label class="iconbtn cal" aria-label="Datum wählen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+      <input type="date" class="daypick" min="${list[0]}" max="${latest}" value="${cur}" tabindex="-1"></label></div>`;
+}
+function bindDayNav(tab, list) {
+  const p = document.querySelector(".daypick"); if (!p) return;
+  p.parentElement.onclick = (e) => { e.preventDefault(); try { p.showPicker(); } catch { p.focus(); } };
+  p.onchange = () => { if (!p.value) return; const d = list.filter((x) => x <= p.value).at(-1) || list[0]; location.hash = `#${tab}${d === list.at(-1) ? "" : "/" + d}`; };
+}
 const ax = (text) => ({ display: true, text, font: { size: 11, weight: "500" } });
 const legendBottom = { position: "bottom", labels: { boxWidth: 10, boxHeight: 10, font: { size: 11 } } };
 const baseOpts = (extra = {}) => ({ responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false }, plugins: { legend: legendBottom }, ...extra });

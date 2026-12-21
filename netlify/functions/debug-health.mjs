@@ -40,6 +40,7 @@ export default async (req) => {
         out.hosts[host][t] = {
           items: its.length,
           parsedHrvDays: Object.values(parsed).filter((v) => v.hrv != null).length,
+          parsedSpo2Days: Object.values(parsed).filter((v) => v.spo2 != null).length,
           subtypes: Object.fromEntries(Object.entries(bySub).map(([k, s]) => [k, { items: s.items, withHrvField: s.withHrvField, keys: [...s.keys], nestedKeys: [...s.nestedKeys] }])),
         };
       } catch (e) { out.hosts[host][t] = { error: String(e?.message || e) }; }

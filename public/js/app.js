@@ -19,7 +19,8 @@ function route() {
     else { document.getElementById("title").textContent = "Training"; renderTrain(id); }
   } else {
     document.getElementById("title").textContent = TABS[tab][0];
-    TABS[tab][1]();
+    SEL_DAY = null;
+    TABS[tab][1](id);
   }
   window.scrollTo(0, 0);
 }
@@ -117,7 +118,7 @@ async function doSync() {
 }
 
 async function init() {
-  Chart.register(zoneBandsPlugin);
+  Chart.register(zoneBandsPlugin, marksPlugin);
   applyChartDefaults();
   document.getElementById("syncBtn").onclick = doSync;
   document.getElementById("settingsBtn").onclick = () => { location.hash = location.hash === "#einstellungen" ? "#heute" : "#einstellungen"; };

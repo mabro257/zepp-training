@@ -50,6 +50,8 @@ Das Token läuft nach einiger Zeit ab. Das Dashboard zeigt dann einen Hinweis. N
 
 Das Tagesurteil gilt in Heute und Training gleich: der schwächere Wert aus Gesundheit und Trainingsbelastung zählt. Wer als krank eingetragen ist (heute, oder gestern ohne neuen Eintrag), bekommt „Erholung zuerst“. Fachbegriffe haben ein „?“ mit Erklärung. Kein Diagramm hat zwei y-Achsen; zusammengehörige Größen stehen in zwei Diagrammen untereinander.
 
+Schlaf und Körper: Pfeile und Kalender oben wählen einen anderen Tag (`#schlaf/JJJJ-MM-TT`, `#koerper/JJJJ-MM-TT`); der Tag erscheint in den Verläufen als gestrichelte Linie. Kacheln springen zum passenden Verlauf weiter unten. Verläufe markieren Krankheitstage (grau, die 3 Tage danach heller) und Alkohol (Dreieck oben; bei Nachtwerten am Morgen danach), mit Erklärung unter dem Diagramm und im Tooltip. SpO₂ zeigt den letzten Messwert der 14 Tage davor; ohne Messung in 90 Tagen nur einen Hinweis. Nach dem Eintrag zeigt das Tagebuch nur noch eine Zeile mit „Ändern“.
+
 Krankheitstage: Ein „Krank“ (Tagesfrage oder „Ich bin krank“) markiert den Tag und die 3 Tage danach. Diese Tage zählen nicht zu den 30-Tage-Basiswerten und nicht zu den Zusammenhängen, damit ein Infekt die Normalwerte nicht verschiebt.
 
 ## Gesundheits-Auswertungen

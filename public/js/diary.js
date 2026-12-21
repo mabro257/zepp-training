@@ -2,6 +2,7 @@
 const DIARY_OPTS = [[0, "Nein"], [1, "Kaum"], [2, "ca. 1,5 l Bier"], [3, "Noch mehr"]];
 const diaryLabel = (alc) => DIARY_OPTS.find(([v]) => v === alc)?.[1] ?? "–";
 let DIARY_DATE = null; // null = automatisch (heute, bis 5 Uhr früh gestern, falls offen)
+let DIARY_EDIT = false; // Antworten nach einem Eintrag nur auf Wunsch wieder zeigen
 
 function diaryTarget() {
   const t = today(), y = addDays(t, -1), D = HEALTH.diary || {};
@@ -14,6 +15,13 @@ function diaryPanelHtml(first) {
   const D = HEALTH.diary || {}, t = today(), y = addDays(t, -1), date = diaryTarget(), e = D[date];
   const dayWord = date === t ? "heute" : date === y ? "gestern" : `am ${fmtDate(date)}`;
   const other = date === t ? (D[y] ? "" : `<button class="linkbtn" data-diary-date="${y}">Gestern nachtragen</button>`) : `<button class="linkbtn" data-diary-date="${t}">Zu heute</button>`;
+  // Eingetragen: eine kurze Zeile statt aller Antworten
+  if (e && !DIARY_EDIT) return `<div class="panel diary done"${first ? "" : ` style="margin-top:10px"`}>
+    <div class="donerow"><span class="ok" aria-hidden="true">✓</span><div><p class="kicker">Tagebuch ${dayWord}</p><b>Alkohol: ${diaryLabel(e.alc)}</b></div>
+      <button class="linkbtn" data-diary-edit>Ändern</button></div>
+    ${other ? `<div class="row">${other}</div>` : ""}
+    ${sickRowHtml()}
+  </div>`;
   return `<div class="panel diary"${first ? "" : ` style="margin-top:10px"`}><p class="kicker">Tagebuch</p>
     <div class="q">Hast du ${dayWord} Alkohol getrunken?</div>
     <div class="choices" role="group" aria-label="Alkohol ${dayWord}">${DIARY_OPTS.map(([v, l]) => `<button type="button" data-alc="${v}" aria-pressed="${e?.alc === v}">${l}</button>`).join("")}</div>
@@ -42,10 +50,11 @@ function bindDiary() {
   if (!box) return;
   box.querySelectorAll("[data-alc]").forEach((b) => b.onclick = async () => {
     const date = diaryTarget(), v = Number(b.dataset.alc), cur = HEALTH.diary?.[date]?.alc;
-    try { await saveDiary(date, cur === v ? null : v); route(); }
+    try { await saveDiary(date, cur === v ? null : v); DIARY_EDIT = false; route(); }
     catch (err) { document.getElementById("diaryMsg").textContent = err.message; }
   });
-  box.querySelectorAll("[data-diary-date]").forEach((b) => b.onclick = () => { DIARY_DATE = b.dataset.diaryDate === today() ? null : b.dataset.diaryDate; route(); });
+  box.querySelectorAll("[data-diary-date]").forEach((b) => b.onclick = () => { DIARY_DATE = b.dataset.diaryDate === today() ? null : b.dataset.diaryDate; DIARY_EDIT = false; route(); });
+  box.querySelector("[data-diary-edit]")?.addEventListener("click", () => { DIARY_EDIT = true; route(); });
 }
 
 // ---------- Befinden: Gegencheck der Infekt-Warnung ----------
