@@ -26,7 +26,7 @@ function route() {
 }
 
 function emptyView() {
-  return `<div class="empty"><h2>Noch keine Trainingsdaten</h2><p class="muted">Der Sync läuft täglich um 07:00 Uhr (im Sommer 08:00 Uhr). Mit dem Sync-Button oben rechts kannst du ihn sofort starten. Mit <a href="?demo">?demo</a> siehst du die App mit Beispieldaten.</p></div>`;
+  return `<div class="empty"><h2>Noch keine Trainingsdaten</h2><p class="muted">Der Sync läuft täglich um 8 und 10 Uhr. Mit dem Sync-Button oben rechts kannst du ihn sofort starten. Mit <a href="?demo">?demo</a> siehst du die App mit Beispieldaten.</p></div>`;
 }
 
 function renderMeta(meta, demo) {
@@ -188,4 +188,9 @@ async function refreshInBackground() {
 }
 // Beim Zurückkehren in die App (z. B. vom Homescreen) auf Änderungen prüfen
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && DATA && !DATA.demo) refreshInBackground(); });
+// Um 21 Uhr wechselt die Alkohol-Frage von klein auf groß, auch wenn die App offen bleibt
+let lastDue = null;
+const checkDue = () => { if (!DATA) return; const d = diaryDue(), was = lastDue; lastDue = d; if (was !== null && was !== d && /^#?(heute)?$/.test(location.hash)) rerender(); };
+setInterval(checkDue, 60000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkDue(); });
 init();

@@ -6,7 +6,7 @@ Holt täglich deine Workouts aus der **inoffiziellen** Zepp/Huami-Cloud-API, spe
 
 | Teil | Datei | Aufgabe |
 |---|---|---|
-| Täglicher Sync | `netlify/functions/sync-scheduled.mjs` | 06:00 UTC: Workouts, Pulsverläufe, Schlaf, Ruhepuls, Schritte, Tagespuls, HRV, Hauttemperatur, Stress, SpO2, PAI |
+| Täglicher Sync | `netlify/functions/sync-scheduled.mjs` | täglich 8 und 10 Uhr deutscher Zeit (Cron 6–9 Uhr UTC, andere Stunden enden sofort): Workouts, Pulsverläufe, Schlaf, Ruhepuls, Schritte, Tagespuls, HRV, Hauttemperatur, Stress, SpO2, PAI |
 | Manueller Sync | `netlify/functions/sync-now.mjs` | `/api/sync?key=<SYNC_KEY>`, wird vom Sync-Button in Etappen aufgerufen |
 | Training-API | `netlify/functions/data.mjs` | `/api/data`: Einheiten und Sync-Status, nur mit Header `x-key: <SYNC_KEY>` |
 | Gesundheits-API | `netlify/functions/health.mjs` | `/api/health`: Tageswerte, Tagespuls-Aggregate, Vitalwerte, nur mit Header `x-key: <SYNC_KEY>` |
@@ -53,6 +53,8 @@ Das Token läuft nach einiger Zeit ab. Das Dashboard zeigt dann einen Hinweis. N
 - **Training:** Unterreiter Übersicht (Empfehlung, Leitplanken, Zonen), Einheiten (mit Detailansicht), Fortschritt, Analyse.
 - **Erkenntnisse:** alle Zusammenhänge an einem Ort, mit Sprunglinks: Alkohol (inkl. Menge und 2. Nacht), Schlaf, Körper, Training, Infekt-Check.
 - **Einstellungen** (Zahnrad oben rechts): Benachrichtigungen, Datenstand inkl. Alkohol-Historie und CSV-Import, Stufe der Infekt-Warnung, Schlüssel.
+
+Entwurf: `public/js/heute-entwurf.js` enthält einen neuen Aufbau für Heute, sichtbar mit `?entwurf` oder über Einstellungen.
 
 Das Tagesurteil gilt in Heute und Training gleich: der schwächere Wert aus Gesundheit und Trainingsbelastung zählt. Wer als krank eingetragen ist (heute, oder gestern ohne neuen Eintrag), bekommt „Erholung zuerst“. Fachbegriffe haben ein „?“ mit Erklärung. Kein Diagramm hat zwei y-Achsen; zusammengehörige Größen stehen in zwei Diagrammen untereinander.
 
@@ -149,13 +151,13 @@ Ausgewertet wird jeweils die Nacht danach: Ruhepuls und HRV als Abweichung vom 3
 
 ## Tagebuch und Erinnerung
 
-Im Reiter **Heute** fragt die App „Hast du heute Alkohol getrunken?“ mit Nein, Kaum, ca. 1,5 l Bier, Noch mehr (gespeichert als 0–3 im Blob `diary` über `/api/diary`). Für die Auswertung zählt jede Menge über 0 als Tag mit Alkohol. Bei gleichem Datum gilt das Tagebuch vor der CSV. Bis 5 Uhr früh fragt die App nach gestern, falls offen; „Gestern nachtragen“ geht immer.
+Im Reiter **Heute** fragt die App „Hast du heute Alkohol getrunken?“ mit Nein, Kaum, ca. 1,5 l Bier, Noch mehr (gespeichert als 0–3 im Blob `diary` über `/api/diary`). Für die Auswertung zählt jede Menge über 0 als Tag mit Alkohol. Bei gleichem Datum gilt das Tagebuch vor der CSV. Bis 21 Uhr steht die Frage nur als kleine Zeile da, ab 21 Uhr groß mit allen Antworten. Bis 5 Uhr früh fragt die App nach gestern, falls offen; „Gestern nachtragen“ geht immer.
 
 Erinnerung: Web Push um 21 Uhr deutscher Zeit, nur wenn für heute noch nichts eingetragen ist (`netlify/functions/diary-reminder.mjs`, Cron 19 und 20 Uhr UTC, gesendet wird nur, wenn es in Berlin gerade 21 Uhr ist). Einschalten pro Gerät unter Einstellungen (Zahnrad).
 
 Wochenrückblick: sonntags 19 Uhr deutscher Zeit (`netlify/functions/weekly-summary.mjs`, Cron 17 und 18 Uhr UTC, Text aus `lib/weekly.mjs`): Schlaf Ø gegen Vorwoche, Ruhepuls Ø, Einheiten und Dauer, Alkohol-Tage, Krankheitstage. Öffnet den Reiter Erkenntnisse. Sofort senden: Einstellungen → „Wochenrückblick jetzt senden“ (`POST /api/push {weekly:true}`). Auf dem iPhone geht Push nur, wenn die App über Teilen → „Zum Home-Bildschirm“ installiert und von dort geöffnet wurde.
 
-Infekt-Signal: Nach jedem Sync prüft `lib/infection.mjs` dieselbe Regel wie die App (mindestens zwei von Ruhepuls ≥ +3 bpm bzw. 1,5 × Schwankung über Basis, Hauttemperatur ≥ +0,3 °C, HRV ≤ Basis − 1,5 × Schwankung). Trifft sie zu, geht eine Push-Nachricht an alle Abos, höchstens einmal je Messtag (`meta.infectionNotifiedFor`). Der tägliche Sync läuft um 07:00/08:00 Uhr, die Nachricht kommt also morgens. Wer heute oder gestern schon „krank“ eingetragen hat, bekommt keine Warnung.
+Infekt-Signal: Nach jedem Sync prüft `lib/infection.mjs` dieselbe Regel wie die App (mindestens zwei von Ruhepuls ≥ +3 bpm bzw. 1,5 × Schwankung über Basis, Hauttemperatur ≥ +0,3 °C, HRV ≤ Basis − 1,5 × Schwankung). Trifft sie zu, geht eine Push-Nachricht an alle Abos, höchstens einmal je Messtag (`meta.infectionNotifiedFor`). Geprüft wird erst ab 10 Uhr, also nach dem zweiten Sync, weil die Nacht vorher unvollständig sein kann. Wer heute oder gestern schon „krank“ eingetragen hat, bekommt keine Warnung.
 
 Persönliche Schwellen: Ab 5 beantworteten Signalen passt sich die Regel an (App und `lib/infection.mjs` gleich). Mindestens die Hälfte Fehlalarme → strenger (Ruhepuls ≥ +4 bpm bzw. 2 × Schwankung, Temperatur ≥ +0,4 °C, HRV ≤ Basis − 2 × Schwankung). Mindestens 2 Krankheitsphasen ohne Signal und nicht weniger als Treffer → empfindlicher (2,5 bpm / 1,25 ×, 0,25 °C, 1,25 ×). Sonst Standard. Die aktive Stufe steht unter Erkenntnisse → Infekt-Check und in den Einstellungen.
 

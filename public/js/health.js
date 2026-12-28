@@ -222,6 +222,7 @@ const moreLink = (area, label) => `<p class="note"><a href="#erkenntnisse">${lab
 
 // ---------- Heute ----------
 function viewHome() {
+  if (draftOn()) return viewHomeDraft(); // Entwurf, siehe heute-entwurf.js
   const rs = STATUS || dayStatus(), t = today(), d = HEALTH.days, v = HEALTH.vitals;
   const ref = rs.ref || t, day = d[ref] || {}, vt = v[ref] || {};
   const br = baseline(d, ref, "rhr"), bh = vbase("hrv", ref);
@@ -230,7 +231,7 @@ function viewHome() {
   const all = allInsights();
   const week = lastN(7).reverse();
   const loadOf = (dt) => P?.byDate?.[dt]?.load;
-  const diaryFirst = diaryOpen() && new Date().getHours() >= 18; // abends steht die offene Frage oben
+  const diaryFirst = diaryDue(); // ab 21 Uhr steht die offene Frage oben
   document.getElementById("view").innerHTML = `
   ${H?.infection ? `<div class="alert"><b>Mögliches Infekt-Signal</b>${H.infection.join(", ")}. Mehrere Körperwerte weichen gleichzeitig von deinem Normalbereich ab. Heute kein hartes Training, viel trinken, früh schlafen.${feelHtml()}</div>` : ""}
   <div class="heute">

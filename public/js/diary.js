@@ -9,7 +9,8 @@ function diaryTarget() {
   if (DIARY_DATE) return DIARY_DATE;
   return new Date().getHours() < 5 && !D[y] ? y : t;
 }
-const diaryOpen = () => !(HEALTH.diary || {})[today()];
+// Ab 21 Uhr (und nachts bis 5 Uhr, solange gestern offen ist) steht die Frage groß oben, vorher nur als kleine Zeile
+const diaryDue = () => { const h = new Date().getHours(), D = HEALTH.diary || {}; return h >= 21 ? !D[today()] : h < 5 && !D[addDays(today(), -1)]; };
 
 function diaryPanelHtml(first) {
   const D = HEALTH.diary || {}, t = today(), y = addDays(t, -1), date = diaryTarget(), e = D[date];
@@ -22,10 +23,14 @@ function diaryPanelHtml(first) {
     ${other ? `<div class="row">${other}</div>` : ""}
     ${sickRowHtml()}
   </div>`;
+  if (!diaryDue() && !DIARY_EDIT && !DIARY_DATE) return `<div class="panel diary small"${first ? "" : ` style="margin-top:10px"`}><p class="kicker">Tagebuch</p>
+    <div class="row"><span class="muted">Heute Alkohol getrunken?</span><button class="linkbtn" data-diary-edit>Eintragen</button>${other}</div>
+    ${sickRowHtml()}
+  </div>`;
   return `<div class="panel diary"${first ? "" : ` style="margin-top:10px"`}><p class="kicker">Tagebuch</p>
     <div class="q">Hast du ${dayWord} Alkohol getrunken?</div>
     <div class="choices" role="group" aria-label="Alkohol ${dayWord}">${DIARY_OPTS.map(([v, l]) => `<button type="button" data-alc="${v}" aria-pressed="${e?.alc === v}">${l}</button>`).join("")}</div>
-    <div class="row"><span class="muted" id="diaryMsg">${e ? `Eingetragen: ${diaryLabel(e.alc)}` : "Noch nicht eingetragen"}</span>${other}</div>
+    <div class="row"><span class="muted" id="diaryMsg">${e ? `Eingetragen: ${diaryLabel(e.alc)}` : "Noch nicht eingetragen"}</span>${other}${DIARY_EDIT ? `<button class="linkbtn" data-diary-close>Schließen</button>` : ""}</div>
     ${sickRowHtml()}
   </div>`;
 }
@@ -50,11 +55,12 @@ function bindDiary() {
   if (!box) return;
   box.querySelectorAll("[data-alc]").forEach((b) => b.onclick = async () => {
     const date = diaryTarget(), v = Number(b.dataset.alc), cur = HEALTH.diary?.[date]?.alc;
-    try { await saveDiary(date, cur === v ? null : v); DIARY_EDIT = false; route(); }
+    try { await saveDiary(date, cur === v ? null : v); DIARY_EDIT = false; rerender(); }
     catch (err) { document.getElementById("diaryMsg").textContent = err.message; }
   });
-  box.querySelectorAll("[data-diary-date]").forEach((b) => b.onclick = () => { DIARY_DATE = b.dataset.diaryDate === today() ? null : b.dataset.diaryDate; DIARY_EDIT = false; route(); });
-  box.querySelector("[data-diary-edit]")?.addEventListener("click", () => { DIARY_EDIT = true; route(); });
+  box.querySelectorAll("[data-diary-date]").forEach((b) => b.onclick = () => { DIARY_DATE = b.dataset.diaryDate === today() ? null : b.dataset.diaryDate; DIARY_EDIT = false; rerender(); });
+  box.querySelector("[data-diary-edit]")?.addEventListener("click", () => { DIARY_EDIT = true; rerender(); });
+  box.querySelector("[data-diary-close]")?.addEventListener("click", () => { DIARY_EDIT = false; rerender(); });
 }
 
 // ---------- Befinden: Gegencheck der Infekt-Warnung ----------
@@ -172,7 +178,7 @@ function viewSettings() {
       <p class="row-s"><button class="btn" id="pushBtn" hidden></button> <button class="linkbtn" id="pushTest" hidden>Test senden</button> <button class="linkbtn" id="pushWeekly" hidden>Wochenrückblick jetzt senden</button></p>
       <ul class="plain">
         <li><b>Tagebuch</b> um 21 Uhr, nur wenn der Tag noch offen ist</li>
-        <li><b>Infekt-Signal</b> morgens nach dem Sync, höchstens einmal am Tag</li>
+        <li><b>Infekt-Signal</b> nach dem Sync um 10 Uhr, höchstens einmal am Tag</li>
         <li><b>Nachfrage</b> zwei Tage nach einem Signal, falls noch offen</li>
         <li><b>Wochenrückblick</b> sonntags um 19 Uhr</li>
       </ul>
@@ -180,18 +186,21 @@ function viewSettings() {
     </div></section>
   <section><div class="sechead"><h2>Daten</h2></div>
     <div class="panel">
-      <p><b>Sync</b>: ${DATA?.demo ? "Beispieldaten" : m?.lastSuccess ? `zuletzt ${new Date(m.lastSuccess).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} Uhr` : "noch keiner"}. Automatisch täglich um 07:00 Uhr (im Sommer 08:00 Uhr), sofort über den Knopf oben rechts.</p>
+      <p><b>Sync</b>: ${DATA?.demo ? "Beispieldaten" : m?.lastSuccess ? `zuletzt ${new Date(m.lastSuccess).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} Uhr` : "noch keiner"}. Automatisch täglich um 8 und 10 Uhr, sofort über den Knopf oben rechts.</p>
       <p style="margin-top:10px"><b>Alkohol-Historie</b>: ${csv.length ? `${nf(csv.length)} Tage aus der CSV gespeichert (${dt(csv[0])} bis ${dt(csv.at(-1))})` : "keine CSV-Daten gespeichert"}, ${nf(di.length)} Tage aus dem Tagebuch.</p>
       <p class="note">Ein erneuter Import ist nur nötig, wenn ältere Tage fehlen. Gespeicherte Tage bleiben erhalten, gleiche Tage werden überschrieben, das Tagebuch geht immer vor.</p>
       ${DATA?.demo ? "" : `<p style="margin-top:10px"><label class="btn">Checkmarks-CSV importieren<input type="file" id="alcFile" accept=".csv,text/csv" hidden></label> <span class="muted small" id="alcMsg"></span></p>`}
     </div></section>
   <section><div class="sechead"><h2>Infekt-Warnung</h2></div>
     <div class="panel"><p>Schwellen: <b>${infTh().label}</b>. ${infTh().why || "Passt sich ab 5 beantworteten Signalen an."}</p><p class="note"><a href="#erkenntnisse">Trefferquote im Reiter Erkenntnisse</a></p></div></section>
+  <section><div class="sechead"><h2>Neue Heute-Seite (Entwurf)</h2></div>
+    <div class="panel"><p>Zeigt den Reiter Heute im neuen Aufbau, nur auf diesem Gerät.</p><p style="margin-top:10px"><button class="btn" id="draftBtn">${draftOn() ? "Bisherige Ansicht" : "Entwurf ansehen"}</button></p></div></section>
   <section><div class="sechead"><h2>Zugriff</h2></div>
     <div class="panel"><p>${DATA?.demo ? "In den Beispieldaten ist kein Schlüssel nötig." : getKey() ? "Der Sync-Schlüssel ist auf diesem Gerät gespeichert." : "Kein Schlüssel gespeichert."}</p>
       ${!DATA?.demo && getKey() ? `<p style="margin-top:10px"><button class="linkbtn" id="keyForget">Schlüssel auf diesem Gerät löschen</button></p><p class="note">Beim nächsten Öffnen fragt die App erneut danach.</p>` : ""}
       <p class="note">${DATA?.demo ? `<a href="./">Zu deinen Daten</a>` : `<a href="?demo">App mit Beispieldaten ansehen</a>`}</p></div></section>`;
   bindAlcoholUpload();
+  document.getElementById("draftBtn").onclick = () => { setDraft(!draftOn()); location.hash = "#heute"; };
   const kf = document.getElementById("keyForget");
   if (kf) kf.onclick = async () => { setKey(null); await store.clear(); location.reload(); }; // Schlüssel und gespeicherte Daten weg
   pushUi();
