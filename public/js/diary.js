@@ -193,14 +193,11 @@ function viewSettings() {
     </div></section>
   <section><div class="sechead"><h2>Infekt-Warnung</h2></div>
     <div class="panel"><p>Schwellen: <b>${infTh().label}</b>. ${infTh().why || "Passt sich ab 5 beantworteten Signalen an."}</p><p class="note"><a href="#erkenntnisse">Trefferquote im Reiter Erkenntnisse</a></p></div></section>
-  <section><div class="sechead"><h2>Neue Heute-Seite (Entwurf)</h2></div>
-    <div class="panel"><p>Zeigt den Reiter Heute im neuen Aufbau, nur auf diesem Gerät.</p><p style="margin-top:10px"><button class="btn" id="draftBtn">${draftOn() ? "Bisherige Ansicht" : "Entwurf ansehen"}</button></p></div></section>
   <section><div class="sechead"><h2>Zugriff</h2></div>
     <div class="panel"><p>${DATA?.demo ? "In den Beispieldaten ist kein Schlüssel nötig." : getKey() ? "Der Sync-Schlüssel ist auf diesem Gerät gespeichert." : "Kein Schlüssel gespeichert."}</p>
       ${!DATA?.demo && getKey() ? `<p style="margin-top:10px"><button class="linkbtn" id="keyForget">Schlüssel auf diesem Gerät löschen</button></p><p class="note">Beim nächsten Öffnen fragt die App erneut danach.</p>` : ""}
       <p class="note">${DATA?.demo ? `<a href="./">Zu deinen Daten</a>` : `<a href="?demo">App mit Beispieldaten ansehen</a>`}</p></div></section>`;
   bindAlcoholUpload();
-  document.getElementById("draftBtn").onclick = () => { setDraft(!draftOn()); location.hash = "#heute"; };
   const kf = document.getElementById("keyForget");
   if (kf) kf.onclick = async () => { setKey(null); await store.clear(); location.reload(); }; // Schlüssel und gespeicherte Daten weg
   pushUi();

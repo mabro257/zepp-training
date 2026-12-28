@@ -1,7 +1,4 @@
-// ENTWURF der neuen Heute-Seite. Nur sichtbar mit ?entwurf in der Adresse oder über den Schalter in den Einstellungen.
-// Aufbau: 1. Wie fit bin ich?  2. Warum?  3. Was mache ich heute?  4. Eintragen  5. Woche  6. Eine Erkenntnis
-const draftOn = () => { if (new URLSearchParams(location.search).has("entwurf")) return true; try { return localStorage.getItem("homeDraft") === "1"; } catch { return false; } };
-const setDraft = (on) => { try { on ? localStorage.setItem("homeDraft", "1") : localStorage.removeItem("homeDraft"); } catch {} };
+// Reiter Heute: 1. Wie fit bin ich?  2. Warum?  3. Was mache ich heute?  4. Eintragen  5. Woche  6. Eine Erkenntnis
 
 // Eine Zeile je Signal: Wert, Lage zum eigenen Normalbereich, Urteil in Worten. Grenzen wie in recoveryStatus().
 // pos/lo/hi: Lage auf der Skala 0–1, lo–hi ist der Normalbereich
@@ -52,7 +49,7 @@ function weekHtml() {
     </tbody></table></div>`;
 }
 
-function viewHomeDraft() {
+function viewHome() {
   const rs = STATUS || dayStatus(), t = today(), s = REC?.s, due = diaryDue();
   const rows = rs.ref ? signalRows(rs.ref) : [], neg = rows.filter((r) => r.cls);
   // Gründe in einem Satz; ohne auffällige Zeile die Gründe aus der Bewertung selbst
@@ -63,7 +60,6 @@ function viewHomeDraft() {
   const stand = rs.ref && rs.ref !== t ? `Werte vom ${fmtDate(rs.ref)}, für heute liegt noch nichts vor.` : early ? `Vorläufig${last ? `, Stand ${last.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr` : ""}. Um 10 Uhr wird die Nacht noch einmal abgeglichen.` : "";
   const top = allInsights(), one = top[0];
   document.getElementById("view").innerHTML = `
-  <p class="draftbar">Entwurf der neuen Heute-Seite <button class="linkbtn" id="draftOff">Bisherige Ansicht</button></p>
   ${H?.infection ? `<div class="alert"><b>Mögliches Infekt-Signal</b>${H.infection.join(", ")}. Heute kein hartes Training, viel trinken, früh schlafen.${feelHtml()}</div>` : ""}
   ${due ? `<section>${diaryPanelHtml(true)}</section>` : ""}
   <div class="heute">
@@ -95,5 +91,4 @@ function viewHomeDraft() {
   ${one ? `<section><div class="sechead"><h2>Gut zu wissen</h2></div>${insightsHtml([one])}<p class="note"><a href="#erkenntnisse">Alle ${top.length} Erkenntnisse</a></p></section>` : ""}`;
   bindDiary();
   bindCheck();
-  document.getElementById("draftOff").onclick = () => { setDraft(false); if (new URLSearchParams(location.search).has("entwurf")) location.href = DATA?.demo ? "?demo#heute" : "./#heute"; else route(); };
 }

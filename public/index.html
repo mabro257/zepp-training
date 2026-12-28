@@ -170,7 +170,6 @@ td.num,th.num{text-align:right}
 a.card{position:relative;color:inherit;text-decoration:none;display:block;transition:background .15s}
 a.card:hover{background:var(--line)}
 a.card .go{position:absolute;top:10px;right:11px;font-style:normal;font-size:.8rem;color:var(--muted)}
-a.stat{color:inherit;text-decoration:none}
 .daynav{display:flex;align-items:center;gap:8px;margin-bottom:14px}
 .daynav-t{flex:1;min-width:0;text-align:center}
 .daynav-t h2{margin:0;font-size:1.35rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -191,9 +190,8 @@ a.stat{color:inherit;text-decoration:none}
 .diary.done .donerow .kicker{margin:0}
 .diary.done .donerow b{font-family:var(--display);font-size:1.2rem}
 .diary.done .ok{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--pos);color:#fff;font-weight:700;flex:none}
-/* Entwurf neue Heute-Seite */
+/* Heute: Signale, Plan, Woche */
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.draftbar{font-size:.85rem;color:var(--muted);border:1px dashed var(--line);border-radius:10px;padding:8px 12px;margin-bottom:16px;display:flex;justify-content:space-between;gap:12px}
 .lvl{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:16px}
 .lvl i{height:8px;border-radius:4px;background:var(--line)} .lvl i.on{background:var(--ink)}
 .lvl-l{display:flex;justify-content:space-between;font-size:.82rem;color:var(--muted);margin-top:4px}
@@ -288,7 +286,7 @@ details.more summary{cursor:pointer;font-weight:500;padding:8px 0;color:var(--mu
 <script src="js/training.js"></script>
 <script src="js/health.js"></script>
 <script src="js/diary.js"></script>
-<script src="js/heute-entwurf.js"></script>
+<script src="js/heute.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

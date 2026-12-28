@@ -220,61 +220,6 @@ const allInsights = () => [...(H?.insights || []), ...(I?.out || []).map((x) => 
   .sort((a, b) => (b.cls === "warn") - (a.cls === "warn") || (b.cls === "solid") - (a.cls === "solid"));
 const moreLink = (area, label) => `<p class="note"><a href="#erkenntnisse">${label} im Reiter Erkenntnisse</a> (${nf(allInsights().filter((x) => x.area === area).length)})</p>`;
 
-// ---------- Heute ----------
-function viewHome() {
-  if (draftOn()) return viewHomeDraft(); // Entwurf, siehe heute-entwurf.js
-  const rs = STATUS || dayStatus(), t = today(), d = HEALTH.days, v = HEALTH.vitals;
-  const ref = rs.ref || t, day = d[ref] || {}, vt = v[ref] || {};
-  const br = baseline(d, ref, "rhr"), bh = vbase("hrv", ref);
-  const y = d[addDays(t, -1)] || {};
-  const s = REC?.s;
-  const all = allInsights();
-  const week = lastN(7).reverse();
-  const loadOf = (dt) => P?.byDate?.[dt]?.load;
-  const diaryFirst = diaryDue(); // ab 21 Uhr steht die offene Frage oben
-  document.getElementById("view").innerHTML = `
-  ${H?.infection ? `<div class="alert"><b>Mögliches Infekt-Signal</b>${H.infection.join(", ")}. Mehrere Körperwerte weichen gleichzeitig von deinem Normalbereich ab. Heute kein hartes Training, viel trinken, früh schlafen.${feelHtml()}</div>` : ""}
-  <div class="heute">
-    <section>
-      <div class="state">${rs.state[0]}</div>
-      <p class="state-sub">${rs.state[1]}</p>
-      <ul class="reasons">${rs.reasons.map(([c, x]) => `<li class="${c}">${x}</li>`).join("")}</ul>
-      <div class="stats">
-        <a class="stat" href="#schlaf"><b>${fmtH(day.sleepMin)}</b><span>Schlaf${day.sleepScore ? `, Score ${day.sleepScore}` : ""}</span></a>
-        <a class="stat" href="#koerper"><b>${day.rhr ?? "–"}</b><span>Ruhepuls${br && day.rhr ? ` ${sg(day.rhr - br.m)}` : ""}</span></a>
-        ${vt.hrv ? `<a class="stat" href="#koerper"><b>${nf(vt.hrv)}</b><span>HRV ms${bh ? ` ${sg(vt.hrv - bh.m)}` : ""}</span></a>` : `<a class="stat" href="#schlaf"><b>${fmtH(day.deepMin)}</b><span>Tiefschlaf</span></a>`}
-        <a class="stat" href="#koerper/${addDays(t, -1)}"><b>${y.steps ? nf(y.steps) : "–"}</b><span>Schritte gestern</span></a>
-      </div>
-      ${rs.ref && rs.ref !== t ? `<p class="note">Werte vom ${fmtDate(rs.ref)}, die Uhr hat heute noch nicht synchronisiert.</p>` : ""}
-    </section>
-    <section>
-      ${diaryFirst ? diaryPanelHtml(true) : ""}
-      ${s ? `<div class="panel"${diaryFirst ? ` style="margin-top:10px"` : ""}><p class="kicker">Training heute</p>
-        <div class="session" style="border-left-color:var(${s.color})"><div class="what">${s.what}</div><p class="how">${s.how}</p></div>
-        <p class="note"><a href="#training">Begründung und Ausblick im Bereich Training</a></p></div>` : ""}
-      ${checkPanelHtml()}
-      ${diaryFirst ? "" : diaryPanelHtml()}
-      ${H?.bedtime != null ? `<div class="panel" style="margin-top:10px"><p class="kicker">Heute Abend</p>
-        <div class="what" style="font-family:var(--display);font-size:1.9rem;font-weight:700">Licht aus um ${fmtClock2(H.bedtime)}</div>
-        <p class="note">Damit erreichst du deinen Schlafbedarf von ${fmtH(H.need)} bis zu deiner üblichen Aufwachzeit (${fmtClock2(H.wakeWork)}).${H.debt > 60 ? ` Wegen ${fmtH(H.debt)} Schlafdefizit der Woche 30 min früher.` : ""}</p></div>` : ""}
-    </section>
-  </div>
-  <section>
-    <div class="sechead"><h2>Letzte 7 Tage</h2></div>
-    <div class="panel tablewrap"><table>
-      <thead><tr><th>Tag</th><th class="num">Schlaf</th><th class="num">Score</th><th class="num">Ruhepuls</th>${hasAny("hrv") ? `<th class="num">HRV</th>` : ""}<th class="num">Schritte</th>${P?.ws?.length ? `<th class="num">${term("load", "Belastung")}</th>` : ""}</tr></thead>
-      <tbody>${week.map((dt) => { const x = d[dt] || {}, w = v[dt] || {}; return `<tr><td>${fmtDate(dt, { weekday: "short", day: "2-digit", month: "2-digit" })}</td><td class="num">${fmtH(x.sleepMin)}</td><td class="num">${x.sleepScore ?? "–"}</td><td class="num">${x.rhr ?? "–"}</td>${hasAny("hrv") ? `<td class="num">${w.hrv ? nf(w.hrv) : "–"}</td>` : ""}<td class="num">${x.steps ? nf(x.steps) : "–"}</td>${P?.ws?.length ? `<td class="num">${loadOf(dt) ? nf(loadOf(dt)) : "–"}</td>` : ""}</tr>`; }).join("")}</tbody>
-    </table><p class="note">Schlaf, Ruhepuls und HRV gehören zum Morgen nach der Nacht. Belastung = Trainingspunkte des Tages.</p></div>
-  </section>
-  <section>
-    <div class="sechead"><h2>Wichtigste Erkenntnisse</h2></div>
-    ${insightsHtml(all.slice(0, 3))}
-    ${all.length > 3 ? `<p class="note"><a href="#erkenntnisse">Alle ${all.length} Erkenntnisse, Alkohol und Infekt-Check im Reiter Erkenntnisse</a></p>` : ""}
-  </section>`;
-  bindDiary();
-  bindCheck();
-}
-
 // ---------- Schlaf ----------
 function viewSleep(sel) {
   const d = HEALTH.days, nights = Object.keys(d).filter((x) => d[x].sleepMin && x <= today()).sort();
