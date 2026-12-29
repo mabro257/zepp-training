@@ -392,21 +392,6 @@ function viewBody(sel) {
 }
 
 // ---------- Erkenntnisse: alle Zusammenhänge an einem Ort ----------
-function viewInsights() {
-  if (insDraftOn()) return viewInsightsDraft(); // Entwurf, siehe erkenntnisse.js
-  const all = allInsights(), groups = [["schlaf", "Schlaf"], ["koerper", "Körper"], ["training", "Training"]];
-  const parts = [["ins-alk", "Alkohol"], ...groups.map(([k, l]) => [`ins-${k}`, l]), ["ins-infekt", "Infekt-Check"]];
-  document.getElementById("view").innerHTML = `
-  <p class="draftbar">Neuer Aufbau als Entwurf <button class="linkbtn" id="insDraftOn">Ansehen</button></p>
-  <nav class="subnav" aria-label="Abschnitte">${parts.map(([id, l]) => `<a href="#erkenntnisse" data-jump="${id}">${l}</a>`).join("")}</nav>
-  <p class="lead">Automatisch aus deinen Daten. „Belastbar“: Unterschied mit rund 95 % Sicherheit kein Zufall, sonst Tendenz. Krankheitstage und die 3 Tage danach zählen nicht mit.</p>
-  <section id="ins-alk"><div class="sechead"><h2>Alkohol und Erholung</h2></div>${alcoholHtml()}</section>
-  ${groups.map(([k, l]) => `<section id="ins-${k}"><div class="sechead"><h2>${l}</h2></div>${insightsHtml(all.filter((x) => x.area === k))}</section>`).join("")}
-  <section id="ins-infekt"><div class="sechead"><h2>Infekt-Warnung im Check</h2></div>${infectionCheckHtml()}</section>`;
-  bindJumps();
-  document.getElementById("insDraftOn").onclick = () => setInsDraft(true);
-}
-
 // ---------- Alkohol (manueller CSV-Import, kein Sync) ----------
 // Checkmarks-Export mit Spalten Date, Value (Notes wird ignoriert). "NO" = an dem Kalendertag Alkohol, "YES…" = kein Alkohol.
 function parseCheckmarks(text) {
