@@ -191,6 +191,8 @@ function viewSettings() {
       <p class="note">Ein erneuter Import ist nur nötig, wenn ältere Tage fehlen. Gespeicherte Tage bleiben erhalten, gleiche Tage werden überschrieben, das Tagebuch geht immer vor.</p>
       ${DATA?.demo ? "" : `<p style="margin-top:10px"><label class="btn">Checkmarks-CSV importieren<input type="file" id="alcFile" accept=".csv,text/csv" hidden></label> <span class="muted small" id="alcMsg"></span></p>`}
     </div></section>
+  ${DATA?.demo ? "" : `<section><div class="sechead"><h2>Datenprüfung</h2></div>
+    <div class="panel"><p>Fehlt heute ein Wert? Zeigt, ob er in der Zepp-Cloud liegt, gespeichert ist und in der App ankommt.</p><p style="margin-top:10px"><button class="btn" id="chkBtn">Prüfen</button></p><div id="chkOut" aria-live="polite"></div></div></section>`}
   <section><div class="sechead"><h2>Infekt-Warnung</h2></div>
     <div class="panel"><p>Schwellen: <b>${infTh().label}</b>. ${infTh().why || "Passt sich ab 5 beantworteten Signalen an."}</p><p class="note"><a href="#erkenntnisse">Trefferquote im Reiter Erkenntnisse</a></p></div></section>
   <section><div class="sechead"><h2>Zugriff</h2></div>
@@ -198,9 +200,38 @@ function viewSettings() {
       ${!DATA?.demo && getKey() ? `<p style="margin-top:10px"><button class="linkbtn" id="keyForget">Schlüssel auf diesem Gerät löschen</button></p><p class="note">Beim nächsten Öffnen fragt die App erneut danach.</p>` : ""}
       <p class="note">${DATA?.demo ? `<a href="./">Zu deinen Daten</a>` : `<a href="?demo">App mit Beispieldaten ansehen</a>`}</p></div></section>`;
   bindAlcoholUpload();
+  document.getElementById("chkBtn")?.addEventListener("click", checkData);
   const kf = document.getElementById("keyForget");
   if (kf) kf.onclick = async () => { setKey(null); await store.clear(); location.reload(); }; // Schlüssel und gespeicherte Daten weg
   pushUi();
+}
+// Datenprüfung: nur vorhanden (✓) oder fehlt (–), keine Messwerte
+const CHK = [["sleep", "Schlaf"], ["rhr", "Ruhepuls"], ["hrv", "HRV"], ["temp", "Hauttemperatur"]];
+function checkHtml(r) {
+  const app = (date) => { const d = HEALTH.days[date] || {}, v = HEALTH.vitals[date] || {}; return { sleep: d.sleepMin != null, rhr: d.rhr != null, hrv: v.hrv != null, temp: v.tempDelta != null }; };
+  const mark = (x) => (x ? "✓" : `<span class="down">–</span>`), now = r.days.find((x) => x.date === r.today), names = (f) => CHK.filter(([k]) => f(k)).map(([, n]) => n).join(", ");
+  const a = app(r.today), noCloud = names((k) => !now.cloud[k]), noStore = names((k) => now.cloud[k] && !now.stored[k]), noApp = names((k) => now.stored[k] && !a[k]);
+  const says = [
+    r.errors.length ? `Abfrage unvollständig: ${r.errors.join("; ")}.` : "",
+    noCloud && !r.errors.length ? `${noCloud}: Für heute noch nicht in der Zepp-Cloud.` : "",
+    noStore ? `${noStore}: In der Cloud, aber noch nicht gespeichert. Oben rechts auf Sync tippen.` : "",
+    noApp ? `${noApp}: Gespeichert, aber in der App noch alt. Seite neu laden.` : "",
+    r.days[0].date > r.today ? "Zepp hat Werte auf morgen datiert." : "",
+  ].filter(Boolean);
+  return `<p style="margin-top:14px"><b>${says.length ? says.join("<br>") : "Für heute ist alles da."}</b></p>
+    ${r.days.map((x) => { const y = app(x.date); return `<table style="margin-top:12px"><thead><tr><th>${x.date === r.today ? "Heute" : fmtDate(x.date)}</th><th class="num">Zepp-Cloud</th><th class="num">Gespeichert</th><th class="num">App</th></tr></thead>
+      <tbody>${CHK.map(([k, n]) => `<tr><td>${n}</td><td class="num">${mark(x.cloud[k])}</td><td class="num">${mark(x.stored[k])}</td><td class="num">${mark(y[k])}</td></tr>`).join("")}</tbody></table>`; }).join("")}
+    <p class="note">✓ vorhanden, – fehlt. Es werden keine Messwerte angezeigt.</p>`;
+}
+async function checkData() {
+  const out = document.getElementById("chkOut"), btn = document.getElementById("chkBtn");
+  btn.disabled = true; out.innerHTML = `<p class="note">Wird geprüft …</p>`;
+  try {
+    const r = await fetch("/api/debug-days", { headers: { "x-key": getKey() || "" } });
+    if (!r.ok) throw new Error(r.status === 403 ? "Schlüssel falsch, Seite neu laden" : `Prüfung fehlgeschlagen (HTTP ${r.status})`);
+    out.innerHTML = checkHtml(await r.json());
+  } catch (e) { out.innerHTML = `<p class="note">${e.message}</p>`; }
+  btn.disabled = false;
 }
 // ---------- Push ----------
 const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent);

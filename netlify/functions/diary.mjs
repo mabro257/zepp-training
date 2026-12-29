@@ -1,4 +1,4 @@
-import { getStore } from "@netlify/blobs";
+import { openStore } from "../../lib/store.mjs";
 import { authorized, forbidden, PRIVATE } from "../../lib/auth.mjs";
 
 // Tagebuch: "Hast du heute Alkohol getrunken?" Nur mit Schlüssel (Header x-key).
@@ -6,7 +6,7 @@ import { authorized, forbidden, PRIVATE } from "../../lib/auth.mjs";
 // POST { date, alc: null } löscht den Eintrag des Tages.
 export default async (req) => {
   if (!authorized(req)) return forbidden();
-  const store = getStore("zepp");
+  const store = openStore();
   const diary = (await store.get("diary", { type: "json" })) || {};
   if (req.method === "GET") return Response.json({ diary }, { headers: PRIVATE });
   if (req.method !== "POST") return new Response("Method Not Allowed", { status: 405 });

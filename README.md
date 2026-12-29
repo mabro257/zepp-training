@@ -11,7 +11,7 @@ Holt täglich deine Workouts aus der **inoffiziellen** Zepp/Huami-Cloud-API, spe
 | Training-API | `netlify/functions/data.mjs` | `/api/data`: Einheiten und Sync-Status, nur mit Header `x-key: <SYNC_KEY>` |
 | Gesundheits-API | `netlify/functions/health.mjs` | `/api/health`: Tageswerte, Tagespuls-Aggregate, Vitalwerte, nur mit Header `x-key: <SYNC_KEY>` |
 | Schlüsselprüfung | `lib/auth.mjs` | Prüft `x-key` gegen `SYNC_KEY`; Antworten mit `cache-control: private, no-store` |
-| Diagnose | `netlify/functions/debug-health.mjs` | `/api/debug-health?key=<SYNC_KEY>`: welche Gesundheitsdaten die Zepp-Cloud liefert (nur Anzahlen und Feldnamen) |
+| Diagnose | `netlify/functions/debug-health.mjs` | `/api/debug-health?key=<SYNC_KEY>`: welche Gesundheitsdaten die Zepp-Cloud liefert (nur Anzahlen und Feldnamen). `debug-days.mjs`: Datenprüfung in den Einstellungen, je Tag nur vorhanden/fehlt |
 | Zepp-Client | `lib/zepp.mjs` | API-Aufrufe und Parser |
 | App | `public/index.html` + `public/js/` | `core.js` (Helfer, Statistik), `training.js`, `health.js`, `app.js` (Navigation, Sync) |
 
@@ -42,7 +42,7 @@ Das Token läuft nach einiger Zeit ab. Das Dashboard zeigt dann einen Hinweis. N
 ## Laden und Zwischenspeicher
 
 - `/api/data` liefert die Einheiten ohne Puls-, Tempo- und Steigungsverläufe. Was die Auswertungen daraus brauchen (Entkopplung, Bestleistungen, Pace bei Puls, steigungsbereinigtes Tempo, Maximalpuls), rechnet `lib/derive.mjs` vor und schickt es als `drv` mit. Gleiche Logik wie in `public/js/training.js`: wer dort rechnet, muss beide Stellen ändern. Die Verläufe einer Einheit holt die Detailansicht über `/api/workout?id=`.
-- `/api/data` und `/api/health` geben einen Stand (`version`, aus den ETags der Blobs) mit. Schickt die App ihn im Header `x-have` zurück und hat sich nichts geändert, kommt nur `{ unchanged: true }`.
+- `/api/data` und `/api/health` geben einen Stand (`version`, aus den ETags der Blobs) mit. Schickt die App ihn im Header `x-have` zurück und hat sich nichts geändert, kommt nur `{ unchanged: true }`. Daten und Stand kommen aus demselben Lesevorgang. Alle Zugriffe laufen über `lib/store.mjs` (sofort konsistentes Lesen), weil Netlify Blobs sonst bis zu 60 s nach dem Sync alte Werte liefert.
 - Die App speichert den letzten Stand und geladene Verläufe im Browser (IndexedDB `zepp`), zeigt ihn beim Öffnen sofort und gleicht im Hintergrund ab, auch beim Zurückkehren in die App. „Schlüssel löschen“ in den Einstellungen leert diesen Speicher.
 
 ## Reiter

@@ -1,4 +1,4 @@
-import { getStore } from "@netlify/blobs";
+import { openStore } from "../../lib/store.mjs";
 import { sendAll, REMINDER } from "../../lib/push.mjs";
 
 // Erinnerung um 21 Uhr deutscher Zeit, wenn für heute noch nichts im Tagebuch steht.
@@ -10,7 +10,7 @@ export default async () => {
   const hour = parseInt(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(now), 10);
   if (hour !== 21) return;
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(now);
-  const diary = (await getStore("zepp").get("diary", { type: "json" })) || {};
+  const diary = (await openStore().get("diary", { type: "json" })) || {};
   if (diary[today]) { console.log(JSON.stringify({ today, skipped: "eingetragen" })); return; }
   console.log(JSON.stringify({ today, ...(await sendAll(REMINDER)) }));
 };

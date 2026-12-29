@@ -1,4 +1,4 @@
-import { getStore } from "@netlify/blobs";
+import { openStore } from "../../lib/store.mjs";
 import { authorized, forbidden, PRIVATE } from "../../lib/auth.mjs";
 
 // Befinden zur Prüfung der Infekt-Warnung. Nur mit Schlüssel (Header x-key).
@@ -15,7 +15,7 @@ export default async (req) => {
   const { kind, date, value, manual } = body || {};
   if (!VALID[kind] || !/^\d{4}-\d{2}-\d{2}$/.test(date || "")) return new Response("kind oder date fehlt", { status: 400 });
   if (value !== null && !VALID[kind].includes(value)) return new Response("Ungültiger Wert", { status: 400 });
-  const store = getStore("zepp");
+  const store = openStore();
   const c = (await store.get("checkins", { type: "json" })) || {};
   c[kind] ||= {};
   if (value === null) delete c[kind][date];

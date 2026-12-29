@@ -1,4 +1,4 @@
-import { getStore } from "@netlify/blobs";
+import { openStore } from "../../lib/store.mjs";
 import { fetchEvents, fetchBandDetail, parseEvents, EVENT_HOSTS } from "../../lib/zepp.mjs";
 
 // Diagnose: welche Gesundheitsdaten liefert die Zepp-Cloud? /api/debug-health?key=<SYNC_KEY>[&all=1]
@@ -11,8 +11,8 @@ const parseJ = (v) => { if (v == null || typeof v === "object") return v; try { 
 export default async (req) => {
   const url = new URL(req.url);
   if (!process.env.SYNC_KEY || url.searchParams.get("key") !== process.env.SYNC_KEY) return new Response("Forbidden", { status: 403 });
-  const meta = (await getStore("zepp").get("meta", { type: "json" })) || {};
-  const vitals = (await getStore("zepp").get("vitals", { type: "json" })) || {};
+  const meta = (await openStore().get("meta", { type: "json" })) || {};
+  const vitals = (await openStore().get("vitals", { type: "json" })) || {};
   const uid = meta.userId || process.env.ZEPP_USER_ID;
   const to = Date.now(), from = to - 14 * 864e5;
   const out = {

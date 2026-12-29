@@ -1,4 +1,4 @@
-import { getStore } from "@netlify/blobs";
+import { openStore } from "../../lib/store.mjs";
 import { zeppGet } from "../../lib/zepp.mjs";
 
 // Diagnose: Struktur von run/detail.json für die neueste Einheit.
@@ -25,7 +25,7 @@ export default async (req) => {
   if (!process.env.SYNC_KEY || url.searchParams.get("key") !== process.env.SYNC_KEY) {
     return new Response("Forbidden", { status: 403 });
   }
-  const db = (await getStore("zepp").get("workouts", { type: "json" })) || {};
+  const db = (await openStore().get("workouts", { type: "json" })) || {};
   const list = Object.values(db).sort((a, b) => (b.start || 0) - (a.start || 0));
   const w = url.searchParams.get("id") ? db[url.searchParams.get("id")] : list[0];
   if (!w) return Response.json({ error: "keine Einheit gefunden" });

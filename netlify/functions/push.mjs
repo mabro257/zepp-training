@@ -1,5 +1,5 @@
 import { authorized, forbidden, PRIVATE } from "../../lib/auth.mjs";
-import { getStore } from "@netlify/blobs";
+import { openStore } from "../../lib/store.mjs";
 import { pushConfigured, loadSubs, saveSubs, subId, sendAll, REMINDER } from "../../lib/push.mjs";
 import { weeklySummary } from "../../lib/weekly.mjs";
 
@@ -21,7 +21,7 @@ export default async (req) => {
   try { body = await req.json(); } catch { return new Response("Ungültiges JSON", { status: 400 }); }
   if (req.method === "POST" && body?.test) return Response.json(await sendAll({ ...REMINDER, body: "Test: So sieht die Erinnerung um 21 Uhr aus." }), { headers: PRIVATE });
   if (req.method === "POST" && body?.weekly) { // Wochenrückblick sofort senden
-    const store = getStore("zepp");
+    const store = openStore();
     const [days, workouts, diary, checkins] = await Promise.all(["days", "workouts", "diary", "checkins"].map(async (k) => (await store.get(k, { type: "json" })) || {}));
     return Response.json(await sendAll(weeklySummary({ days, workouts, diary, checkins }, localDate(Date.now() / 1000), localDate)), { headers: PRIVATE });
   }

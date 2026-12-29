@@ -1,4 +1,4 @@
-import { getStore } from "@netlify/blobs";
+import { openStore } from "../../lib/store.mjs";
 import { sendAll } from "../../lib/push.mjs";
 import { weeklySummary } from "../../lib/weekly.mjs";
 
@@ -11,7 +11,7 @@ export default async () => {
   const now = new Date();
   const hour = parseInt(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(now), 10);
   if (hour !== 19) return;
-  const store = getStore("zepp");
+  const store = openStore();
   const [days, workouts, diary, checkins] = await Promise.all(["days", "workouts", "diary", "checkins"].map(async (k) => (await store.get(k, { type: "json" })) || {}));
   const today = localDate(now.getTime() / 1000);
   const r = await sendAll(weeklySummary({ days, workouts, diary, checkins }, today, localDate));
