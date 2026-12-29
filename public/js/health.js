@@ -58,14 +58,15 @@ function healthAnalysis() {
       if (dev <= 30) { reg.push(sc); regR.push(dr); } else if (dev >= 60) { irr.push(sc); irrR.push(dr); }
     }
     const w = welch(reg, irr, 4), wr = welch(irrR, regR, 4);
-    if (w && Math.abs(w.diff) >= 1) add({ area: "schlaf", cls: Math.abs(w.t) >= 2 ? "solid" : "", title: "Regelmäßige Schlafenszeit",
+    if (w && Math.abs(w.diff) >= 1) add({ area: "schlaf", cls: Math.abs(w.t) >= 2 ? "solid" : "", title: "Regelmäßige Schlafenszeit", fx: fxEffect("Feste Schlafenszeit", "Schlafscore", w, w.diff, "Punkte", 0, 1),
       text: `Gehst du höchstens 30 Minuten abweichend von deiner üblichen Zeit ins Bett, liegt dein Schlafscore im Schnitt ${nf(Math.abs(w.diff))} Punkte ${w.diff >= 0 ? "höher" : "niedriger"} als bei mehr als einer Stunde Abweichung.${wr && wr.diff > .5 ? ` Der Ruhepuls am Morgen ist nach unregelmäßigen Nächten ${nf(wr.diff, 1)} bpm höher.` : ""}`,
       meta: `${strength(w)}, ${w.na} regelmäßige gegen ${w.nb} unregelmäßige Nächte` });
   }
   // 2) Arbeitstag gegen Wochenende
   if (jetlag != null) {
+    const shiftTxt = `${jetlag >= 0 ? "+" : "−"}${Math.abs(jetlag) >= 60 ? fmtH(Math.abs(jetlag)) : `${nf(Math.abs(jetlag))} min`}`;
     const dW = median(work30.map((d) => days[d].sleepMin)), dF = median(free30.map((d) => days[d].sleepMin));
-    add({ area: "schlaf", cls: Math.abs(jetlag) >= 60 ? "warn" : "", title: "Arbeitstag und Wochenende",
+    add({ area: "schlaf", cls: Math.abs(jetlag) >= 60 ? "warn" : "", title: "Arbeitstag und Wochenende", fx: { kind: "trend", name: "Schlafrhythmus am Wochenende", since: "gegen Arbeitstage", from: null, to: shiftTxt, word: "stabil", good: 0, head: "Am Wochenende verschiebt sich dein Schlaf", act: "Schlafzeiten an freien Tagen höchstens 1 Stunde verschieben.", big: shiftTxt },
       text: `Am Wochenende liegt die Mitte deines Schlafs ${nf(Math.abs(jetlag))} min ${jetlag >= 0 ? "später" : "früher"} als unter der Woche, du schläfst ${fmtH(dF)} statt ${fmtH(dW)}. ${Math.abs(jetlag) >= 60 ? "Über einer Stunde Verschiebung wirkt wie ein kleiner Jetlag am Montag." : "Der Rhythmus bleibt über die Woche stabil."}`,
       meta: `${work30.length} Arbeitstag- und ${free30.length} Wochenendnächte der letzten 30 Tage` });
   }
@@ -79,7 +80,7 @@ function healthAnalysis() {
       (def >= 90 ? hi : def <= 20 ? lo : []).push(days[d].rhr - b.m);
     }
     const w = welch(hi, lo, 5);
-    if (w && Math.abs(w.diff) >= .5) add({ area: "schlaf", cls: w.t >= 2 ? "solid" : "", title: "Schlafdefizit und Erholung",
+    if (w && Math.abs(w.diff) >= .5) add({ area: "schlaf", cls: w.t >= 2 ? "solid" : "", title: "Schlafdefizit und Erholung", fx: fxEffect("Schlafdefizit", "Ruhepuls", w, w.diff, "bpm", 1, -1),
       text: `Fehlen dir in drei Nächten zusammen mindestens 90 Minuten zum Bedarf, liegt dein Ruhepuls ${nf(Math.abs(w.diff), 1)} bpm ${w.diff >= 0 ? "höher" : "niedriger"} als nach ausreichend Schlaf.`,
       meta: `${strength(w)}, ${w.na} gegen ${w.nb} Tage, Bedarf ${fmtH(need)}` });
   }
@@ -93,7 +94,7 @@ function healthAnalysis() {
       if (h >= 19) { late.push(n.sleepScore); lateD.push(deepShare); } else if (h < 17) { early.push(n.sleepScore); earlyD.push(deepShare); }
     }
     const w = welch(early, late, 3), wd = welch(earlyD, lateD, 3);
-    if (w && Math.abs(w.diff) >= 1) add({ area: "schlaf", cls: Math.abs(w.t) >= 2 ? "solid" : "", title: "Später Sport und Schlaf",
+    if (w && Math.abs(w.diff) >= 1) add({ area: "schlaf", cls: Math.abs(w.t) >= 2 ? "solid" : "", title: "Später Sport und Schlaf", fx: fxEffect("Harter Sport ab 19 Uhr", "Schlafscore", w, -w.diff, "Punkte", 0, 1),
       text: `Nach harten Einheiten ab 19 Uhr liegt dein Schlafscore ${nf(Math.abs(w.diff))} Punkte ${w.diff >= 0 ? "niedriger" : "höher"} als nach harten Einheiten vor 17 Uhr${wd ? `, der Tiefschlafanteil ${nf(Math.abs(wd.diff), 1)} Prozentpunkte ${wd.diff >= 0 ? "niedriger" : "höher"}` : ""}.`,
       meta: `${strength(w)}, ${w.nb} späte gegen ${w.na} frühe harte Einheiten` });
   }
@@ -104,7 +105,7 @@ function healthAnalysis() {
     const hi = stepDays.filter((d) => days[d].steps >= q3).map((d) => days[addDays(d, 1)].sleepScore);
     const lo = stepDays.filter((d) => days[d].steps <= q1).map((d) => days[addDays(d, 1)].sleepScore);
     const w = q3 > q1 * 1.3 ? welch(hi, lo, 6) : null;
-    if (w && Math.abs(w.diff) >= 1) add({ area: "schlaf", cls: Math.abs(w.t) >= 2 ? "solid" : "", title: "Aktive Tage und Schlaf",
+    if (w && Math.abs(w.diff) >= 1) add({ area: "schlaf", cls: Math.abs(w.t) >= 2 ? "solid" : "", title: "Aktive Tage und Schlaf", fx: fxEffect("Viele Schritte", "Schlafscore", w, w.diff, "Punkte", 0, 1),
       text: `Nach Tagen mit mehr als ${nf(q3)} Schritten liegt dein Schlafscore ${nf(Math.abs(w.diff))} Punkte ${w.diff >= 0 ? "höher" : "niedriger"} als nach Tagen unter ${nf(q1)} Schritten.`,
       meta: `${strength(w)}, ${w.na} aktive gegen ${w.nb} ruhige Tage` });
   }
@@ -116,7 +117,7 @@ function healthAnalysis() {
     const f = (arr, k) => arr.map((d) => days[addDays(d, 1)][k]);
     const w = welch(f(lo, "deepMin"), f(hi, "deepMin"), 5), ws = welch(f(lo, "sleepScore"), f(hi, "sleepScore"), 5);
     const okD = w && Math.abs(w.diff) >= 3, okS = ws && Math.abs(ws.diff) >= 1;
-    if (okD || okS) add({ area: "koerper", cls: Math.abs((okD ? w : ws).t) >= 2 ? "solid" : "", title: "Stress am Abend",
+    if (okD || okS) add({ area: "koerper", cls: Math.abs((okD ? w : ws).t) >= 2 ? "solid" : "", title: "Stress am Abend", fx: okD ? fxEffect("Stress am Abend", "Tiefschlaf", w, -w.diff, "min", 0, 1) : fxEffect("Stress am Abend", "Schlafscore", ws, -ws.diff, "Punkte", 0, 1),
       text: `An Abenden mit erhöhtem Stress (über ${nf(m + 5)}) hast du in der Nacht ${[okD ? `${nf(Math.abs(w.diff))} min ${w.diff >= 0 ? "weniger" : "mehr"} Tiefschlaf` : "", okS ? `${nf(Math.abs(ws.diff))} Punkte ${ws.diff >= 0 ? "weniger" : "mehr"} Schlafscore` : ""].filter(Boolean).join(" und ")} als an ruhigen Abenden.`,
       meta: `${strength(okD ? w : ws)}, ${(okD ? w : ws).nb} stressige gegen ${(okD ? w : ws).na} ruhige Abende` });
   }
@@ -126,7 +127,7 @@ function healthAnalysis() {
     const a7 = mean(hrvDates.filter((d) => d > addDays(t, -7)).map((d) => vit[d].hrv));
     const a42 = mean(hrvDates.filter((d) => d > addDays(t, -42) && d <= addDays(t, -7)).map((d) => vit[d].hrv));
     if (a7 && a42) { const p = (a7 / a42 - 1) * 100;
-      add({ area: "koerper", cls: p <= -10 ? "warn" : p >= 5 ? "solid" : "", title: "Herzfrequenzvariabilität",
+      add({ area: "koerper", cls: p <= -10 ? "warn" : p >= 5 ? "solid" : "", title: "Herzfrequenzvariabilität", fx: { kind: "trend", name: "HRV nachts", since: "letzte 7 Tage gegen 5 Wochen davor", from: nf(a42), to: `${nf(a7)} ms`, word: p <= -10 ? "gesunken" : p >= 5 ? "gestiegen" : "stabil", good: p <= -10 ? -1 : p >= 5 ? 1 : 0, head: "Deine HRV ist gesunken", act: "Ein paar Tage locker trainieren und früher schlafen.", big: `${sg(p)} %` },
         text: `Deine nächtliche HRV liegt in den letzten 7 Tagen bei ${nf(a7)} ms, ${sg(p)} % gegenüber den 5 Wochen davor. ${p <= -10 ? "Ein deutlicher Rückgang zeigt anhaltende Belastung: Stress, Schlafmangel, Training oder ein Infekt." : p >= 5 ? "Steigende HRV spricht für gute Erholung." : "Stabil."}`,
         meta: `${hrvDates.filter((d) => d > addDays(t, -7)).length} Nächte gegen ${hrvDates.filter((d) => d > addDays(t, -42) && d <= addDays(t, -7)).length} Nächte` }); }
   }
@@ -392,15 +393,18 @@ function viewBody(sel) {
 
 // ---------- Erkenntnisse: alle Zusammenhänge an einem Ort ----------
 function viewInsights() {
+  if (insDraftOn()) return viewInsightsDraft(); // Entwurf, siehe erkenntnisse.js
   const all = allInsights(), groups = [["schlaf", "Schlaf"], ["koerper", "Körper"], ["training", "Training"]];
   const parts = [["ins-alk", "Alkohol"], ...groups.map(([k, l]) => [`ins-${k}`, l]), ["ins-infekt", "Infekt-Check"]];
   document.getElementById("view").innerHTML = `
+  <p class="draftbar">Neuer Aufbau als Entwurf <button class="linkbtn" id="insDraftOn">Ansehen</button></p>
   <nav class="subnav" aria-label="Abschnitte">${parts.map(([id, l]) => `<a href="#erkenntnisse" data-jump="${id}">${l}</a>`).join("")}</nav>
   <p class="lead">Automatisch aus deinen Daten. „Belastbar“: Unterschied mit rund 95 % Sicherheit kein Zufall, sonst Tendenz. Krankheitstage und die 3 Tage danach zählen nicht mit.</p>
   <section id="ins-alk"><div class="sechead"><h2>Alkohol und Erholung</h2></div>${alcoholHtml()}</section>
   ${groups.map(([k, l]) => `<section id="ins-${k}"><div class="sechead"><h2>${l}</h2></div>${insightsHtml(all.filter((x) => x.area === k))}</section>`).join("")}
   <section id="ins-infekt"><div class="sechead"><h2>Infekt-Warnung im Check</h2></div>${infectionCheckHtml()}</section>`;
   bindJumps();
+  document.getElementById("insDraftOn").onclick = () => setInsDraft(true);
 }
 
 // ---------- Alkohol (manueller CSV-Import, kein Sync) ----------

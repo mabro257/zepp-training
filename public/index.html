@@ -218,6 +218,28 @@ a.card .go{position:absolute;top:10px;right:11px;font-style:normal;font-size:.8r
 .wb{position:relative;height:56px;margin-bottom:3px} .wb.tr{height:32px}
 .wb i{position:absolute;left:22%;right:22%;bottom:0;background:color-mix(in srgb,var(--muted) 78%,var(--surface));border-radius:3px 3px 0 0} .wb i.low{background:var(--fatigue)} .wb.tr i{background:var(--run)}
 .wb s{position:absolute;left:0;right:0;border-top:1px dashed var(--ink);z-index:1}
+/* Erkenntnisse (Entwurf) */
+.draftbar{font-size:.85rem;color:var(--muted);border:1px dashed var(--line);border-radius:10px;padding:8px 12px;margin-bottom:16px;display:flex;justify-content:space-between;gap:12px}
+.ef-lead{font-size:1rem;margin-bottom:12px;max-width:52ch}
+.ef-h{margin:18px 0 8px} .sechead+.ef-h{margin-top:4px}
+.ef-box{background:var(--surface);border-radius:12px;overflow:hidden}
+.ef+.ef{border-top:1px solid var(--line)}
+.ef summary,.act summary{cursor:pointer;list-style:none} .ef summary::-webkit-details-marker,.act summary::-webkit-details-marker{display:none}
+.ef summary{display:grid;grid-template-columns:minmax(0,1fr) 72px 84px;gap:12px;align-items:center;padding:11px 14px}
+.ef summary:focus-visible,.act summary:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
+.ef-n b{display:block;font-weight:600;line-height:1.25} .ef-n small,.act small{display:block;font-size:.85rem;color:var(--muted);line-height:1.3}
+.ef-v{text-align:right;font-family:var(--display);font-weight:600;font-size:1.15rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ef-c{font-size:.9rem;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ef summary:has(.ef-c){grid-template-columns:minmax(0,1fr) auto 72px;gap:8px}
+.ef-bar{display:block;height:10px;border-radius:3px;background:color-mix(in srgb,var(--line) 55%,transparent)}
+.ef-bar i{display:block;height:100%;border-radius:3px;background:color-mix(in srgb,var(--muted) 70%,transparent)} .ef-bar i.up{background:var(--pos)} .ef-bar i.down{background:var(--neg)}
+.ef-t{padding:0 14px 14px;font-size:.93rem} .ef-t small{display:block;margin-top:4px;color:var(--muted);font-size:.82rem}
+.act{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.act li{background:var(--surface);border-radius:12px;border-left:4px solid var(--fatigue)}
+.act summary{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 14px} .act b{font-weight:600;line-height:1.25}
+.act-v{font-family:var(--display);font-weight:700;font-size:1.35rem;white-space:nowrap}
+.dose{display:grid;gap:12px} .dose>div{display:grid;grid-template-columns:104px minmax(0,1fr) 72px;gap:12px;align-items:center} .dose span{font-weight:600;line-height:1.25} .dose small{display:block;font-weight:400;font-size:.85rem;color:var(--muted)}
+.dose b{text-align:right;font-family:var(--display);font-size:1.15rem;font-weight:600;white-space:nowrap} .dose em{grid-column:2/4;font-style:normal;font-size:.88rem;color:var(--muted)}
 /* Gesundheit */
 .btn{display:inline-block;background:var(--ink);color:var(--bg);text-decoration:none;font-weight:600;border-radius:999px;padding:9px 18px;font-size:.95rem;border:0;cursor:pointer}
 .subnav{display:flex;gap:6px;overflow-x:auto;margin:-4px 0 18px;scrollbar-width:none}
@@ -243,9 +265,11 @@ a.card .go{position:absolute;top:10px;right:11px;font-style:normal;font-size:.8r
 .hyp .hl{font:500 17px var(--body);fill:var(--muted)}
 .hyp .hg{stroke:var(--line);stroke-width:1}
 details.more{margin-top:8px}
-details.more summary{cursor:pointer;font-weight:500;padding:8px 0;color:var(--muted)}
+details.more>summary{cursor:pointer;font-weight:500;padding:8px 0;color:var(--muted)}
 
 @media (min-width:900px){
+  .act{grid-template-columns:repeat(auto-fit,minmax(300px,1fr));align-items:start}
+  .ef summary{grid-template-columns:minmax(0,1fr) 130px 92px}
   .sig a{grid-template-columns:minmax(0,1fr) 150px 120px}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:32px}
   .heute{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start}
@@ -286,6 +310,7 @@ details.more summary{cursor:pointer;font-weight:500;padding:8px 0;color:var(--mu
 <script src="js/training.js"></script>
 <script src="js/health.js"></script>
 <script src="js/diary.js"></script>
+<script src="js/erkenntnisse.js"></script>
 <script src="js/heute.js"></script>
 <script src="js/app.js"></script>
 </body>

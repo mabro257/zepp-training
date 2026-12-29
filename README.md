@@ -54,6 +54,8 @@ Das Token läuft nach einiger Zeit ab. Das Dashboard zeigt dann einen Hinweis. N
 - **Erkenntnisse:** alle Zusammenhänge an einem Ort, mit Sprunglinks: Alkohol (inkl. Menge und 2. Nacht), Schlaf, Körper, Training, Infekt-Check.
 - **Einstellungen** (Zahnrad oben rechts): Benachrichtigungen, Datenstand inkl. Alkohol-Historie und CSV-Import, Stufe der Infekt-Warnung, Schlüssel.
 
+Entwurf: `public/js/erkenntnisse.js` ist ein neuer Aufbau für den Reiter Erkenntnisse, sichtbar über den Link oben im Reiter oder mit `?entwurf`.
+
 Der Reiter Heute (`public/js/heute.js`) zeigt der Reihe nach: Tagesurteil mit Grund, Körpersignale gegen den eigenen Normalbereich, Plan für Training und Abend, Tagebuch, Wochenübersicht, eine Erkenntnis.
 
 Das Tagesurteil gilt in Heute und Training gleich: der schwächere Wert aus Gesundheit und Trainingsbelastung zählt. Wer als krank eingetragen ist (heute, oder gestern ohne neuen Eintrag), bekommt „Erholung zuerst“. Fachbegriffe haben ein „?“ mit Erklärung. Kein Diagramm hat zwei y-Achsen; zusammengehörige Größen stehen in zwei Diagrammen untereinander.

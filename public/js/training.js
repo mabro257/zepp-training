@@ -127,13 +127,13 @@ function buildInsights(P) {
       const ctrlM = mean(rec.ctrl);
       const back = [0, 1, 2].find((i) => (mean(rec.hard[i]) ?? 99) - ctrlM <= .5);
       rec.recoveryDays = back === undefined ? 3 : back + 1;
-      out.push({ cls: w1.t >= 2 ? "solid" : "", title: "Erholung nach harten Tagen",
+      out.push({ cls: w1.t >= 2 ? "solid" : "", title: "Erholung nach harten Tagen", fx: fxEffect("Harter Trainingstag", "Ruhepuls", w1, w1.diff, "bpm", 1, -1),
         text: `Nach deinen härtesten 20 % der Trainingstage liegt der Ruhepuls in der Folgenacht ${nf(Math.abs(w1.diff), 1)} bpm ${w1.diff >= 0 ? "höher" : "niedriger"} als nach Ruhetagen. `
           + (back === undefined ? "Auch drei Tage später ist er noch erhöht." : back === 0 ? "Schon am nächsten Tag ist er wieder normal." : `Nach ${back + 1} Tagen ist er wieder auf Normalniveau.`),
         meta: `${strength(w1)}, ${w1.na} harte Tage gegen ${w1.nb} Ruhetage` });
     }
     const ws1 = welch(rec.sleepHard, rec.sleepCtrl);
-    if (ws1 && Math.abs(ws1.diff) >= 10) out.push({ cls: Math.abs(ws1.t) >= 2 ? "solid" : "", title: "Schlaf nach harten Tagen",
+    if (ws1 && Math.abs(ws1.diff) >= 10) out.push({ cls: Math.abs(ws1.t) >= 2 ? "solid" : "", title: "Schlaf nach harten Tagen", fx: fxEffect("Harter Trainingstag", "Schlafdauer", ws1, ws1.diff, "min", 0, 1),
       text: ws1.diff < 0 ? `Nach harten Tagen schläfst du im Schnitt ${nf(-ws1.diff)} min kürzer als nach Ruhetagen.` : `Nach harten Tagen schläfst du im Schnitt ${nf(ws1.diff)} min länger.`,
       meta: `${strength(ws1)}, ${ws1.na} gegen ${ws1.nb} Nächte` });
   }
@@ -148,17 +148,17 @@ function buildInsights(P) {
     }
     const a = welch(normal, short, 4), b = welch(low, high, 4);
     if (a) { cond.push(["Schlaf normal", a.ma, a.na], ["Schlaf kurz", a.mb, a.nb]); if (a.t >= 2) rec.shortSleepPenalty = a.diff;
-      if (Math.abs(a.diff) >= .5) out.push({ cls: Math.abs(a.t) >= 2 ? "solid" : "", title: "Schlaf und Laufökonomie",
+      if (Math.abs(a.diff) >= .5) out.push({ cls: Math.abs(a.t) >= 2 ? "solid" : "", title: "Schlaf und Laufökonomie", fx: fxEffect("Kurze Nacht", "Laufökonomie", a, -a.diff, "%", 1, 1),
         text: `Nach einer kurzen Nacht (mindestens 45 min unter deinem Schnitt) ist deine Laufökonomie ${nf(Math.abs(a.diff), 1)} % ${a.diff > 0 ? "schlechter" : "besser"} als nach normalem Schlaf.`,
         meta: `${strength(a)}, ${a.nb} Läufe nach kurzer gegen ${a.na} nach normaler Nacht` }); }
     if (b) { cond.push(["Ruhepuls normal", b.ma, b.na], ["Ruhepuls erhöht", b.mb, b.nb]); if (b.t >= 2) rec.rhrPenalty = b.diff;
-      if (Math.abs(b.diff) >= .5) out.push({ cls: Math.abs(b.t) >= 2 ? "solid" : "", title: "Ruhepuls als Frühwarnsignal",
+      if (Math.abs(b.diff) >= .5) out.push({ cls: Math.abs(b.t) >= 2 ? "solid" : "", title: "Ruhepuls als Frühwarnsignal", fx: fxEffect("Erhöhter Ruhepuls", "Laufökonomie", b, -b.diff, "%", 1, 1),
         text: `Ist dein Ruhepuls morgens erhöht, läufst du ${nf(Math.abs(b.diff), 1)} % ${b.diff > 0 ? "unökonomischer" : "ökonomischer"}.`,
         meta: `${strength(b)}, ${b.nb} gegen ${b.na} Läufe` }); }
   }
   const c = welch(runs.filter((w) => w.tsb != null && w.tsb >= 0).map((w) => w.efRes), runs.filter((w) => w.tsb != null && w.tsb < -15).map((w) => w.efRes), 4);
   if (c) { cond.push(["Form positiv", c.ma, c.na], ["Form unter −15", c.mb, c.nb]);
-    if (Math.abs(c.diff) >= .5) out.push({ cls: Math.abs(c.t) >= 2 ? "solid" : "", title: "Form und Laufökonomie",
+    if (Math.abs(c.diff) >= .5) out.push({ cls: Math.abs(c.t) >= 2 ? "solid" : "", title: "Form und Laufökonomie", fx: fxEffect("Ausgeruht laufen", "Laufökonomie", c, c.diff, "%", 1, 1),
       text: `Mit positiver Form bist du ${nf(Math.abs(c.diff), 1)} % ${c.diff > 0 ? "ökonomischer" : "unökonomischer"} unterwegs als in stark ermüdeten Phasen.`,
       meta: `${strength(c)}, ${c.na} gegen ${c.nb} Läufe` }); }
   if (hasDays && series.length > 50) {
@@ -169,14 +169,14 @@ function buildInsights(P) {
       const [cls, text] = up && rDown ? ["solid", "Fitness steigt, Ruhepuls sinkt: Das Training schlägt an."]
         : up && rUp ? ["warn", "Fitness und Ruhepuls steigen: Die Belastung wächst schneller als die Erholung."]
         : down && rUp ? ["warn", "Weniger Training, trotzdem höherer Ruhepuls: eher Stress, Schlaf oder Infekt."]
-        : down && rDown ? ["", "Weniger Training, niedrigerer Ruhepuls: Erholungsphase."] : ["", "Fitness und Ruhepuls sind stabil."];
+        : down && rDown ? ["", "Weniger Training, niedrigerer Ruhepuls: Erholungsphase."] : ["", `${up ? "Die Fitness steigt" : down ? "Die Fitness sinkt" : "Die Fitness ist stabil"}, der Ruhepuls ${rUp ? "ist höher" : rDown ? "ist niedriger" : "bleibt stabil"}.`];
       rec.adaptation = cls;
-      out.push({ cls, title: "Anpassung über 6 Wochen", text: `Fitness ${sg(dc)} %, Ruhepuls ${sg(dr, 1)} bpm. ${text}`, meta: "Letzte 14 Tage gegen dieselben 14 Tage vor 6 Wochen" });
+      out.push({ cls, title: "Anpassung über 6 Wochen", fx: { kind: "trend", name: "Fitness", since: "gegen vor 6 Wochen", from: nf(ctlThen), to: nf(ctlNow), word: up ? "steigt" : down ? "sinkt" : "stabil", good: cls === "solid" ? 1 : 0, head: up ? "Belastung wächst schneller als die Erholung" : "Ruhepuls höher trotz weniger Training", act: up ? "Diese Woche 1 bis 2 ruhige Tage einplanen." : "Auf Schlaf, Stress und Infektzeichen achten.", big: `${sg(dr, 1)} bpm` }, text: `Fitness ${sg(dc)} %, Ruhepuls ${sg(dr, 1)} bpm. ${text}`, meta: "Letzte 14 Tage gegen dieselben 14 Tage vor 6 Wochen" });
     }
   }
   const w7 = series.slice(-7).map((d) => d.load), mono = sd(w7) > 0 ? mean(w7) / sd(w7) : null;
   rec.monotony = mono;
-  if (mono > 2 && mean(w7) > 0) out.push({ cls: "warn", title: "Zu gleichförmige Woche", text: `Monotonie ${nf(mono, 1)}: an allen Tagen ähnliche Belastung ohne klare Ruhetage.`, meta: "Ø Tagesbelastung ÷ Streuung der letzten 7 Tage, über 2 gilt als riskant" });
+  if (mono > 2 && mean(w7) > 0) out.push({ cls: "warn", title: "Zu gleichförmige Woche", fx: { kind: "check", head: "Deine Woche ist zu gleichförmig", act: "Harte und wirklich ruhige Tage klarer trennen.", big: nf(mono, 1) }, text: `Monotonie ${nf(mono, 1)}: an allen Tagen ähnliche Belastung ohne klare Ruhetage.`, meta: "Ø Tagesbelastung ÷ Streuung der letzten 7 Tage, über 2 gilt als riskant" });
   const withZ = ws.filter((w) => w.zones && w.date >= addDays(today(), -56));
   const zt = withZ.reduce((a, w) => (w.zones.forEach((s, i) => a[i] += s), a), [0, 0, 0, 0, 0]), zs = zt.reduce((a, b) => a + b, 0);
   const efRecent = mean(runs.filter((w) => w.date >= addDays(today(), -28)).map((w) => w.ef));
@@ -184,7 +184,7 @@ function buildInsights(P) {
   if (zs > 0) { rec.easyShare = (zt[0] + zt[1]) / zs * 100; rec.midShare = zt[2] / zs * 100; rec.hardShare = (zt[3] + zt[4]) / zs * 100; }
   if (zs > 0 && efRecent && efOld) {
     rec.efTrend = (efRecent / efOld - 1) * 100;
-    out.push({ cls: rec.efTrend < 1 && rec.easyShare < 70 ? "warn" : "", title: "Intensität und Fortschritt",
+    out.push({ cls: rec.efTrend < 1 && rec.easyShare < 70 ? "warn" : "", title: "Intensität und Fortschritt", fx: { kind: "trend", name: "Laufökonomie", since: "8 Wochen gegen 8 davor", from: null, to: `${sg(rec.efTrend, 1)} %`, word: rec.efTrend >= 1 ? "besser" : rec.efTrend <= -1 ? "schlechter" : "stabil", good: rec.efTrend >= 1 ? 1 : rec.efTrend <= -1 ? -1 : 0, head: "Zu wenig lockeres Training", act: "Mehr Einheiten in Z2, Richtwert sind rund 80 % locker.", big: `${nf(rec.easyShare)} % locker` },
       text: `Letzte 8 Wochen: ${nf(rec.easyShare)} % locker, ${nf(rec.midShare)} % Tempo (Z3), ${nf(rec.hardShare)} % hart. Laufökonomie ${sg(rec.efTrend, 1)} % gegenüber den 8 Wochen davor.`,
       meta: `${withZ.length} Einheiten mit Pulsverlauf` });
   }
@@ -193,8 +193,8 @@ function buildInsights(P) {
   if (decNow.length >= 3) {
     const m = median(decNow), before = median(dec.filter((w) => w.date < addDays(today(), -56)).map((w) => w.decoupling));
     rec.decoupling = m;
-    out.push({ cls: m < 5 ? "solid" : "warn", title: "Aerobe Ausdauer",
-      text: `Bei lockeren Einheiten ab 45 min sinkt dein Tempo je Herzschlag in der zweiten Hälfte um ${nf(m, 1)} %. ${m < 5 ? "Unter 5 %: Deine Grundlage trägt über diese Dauer." : "Über 5 %: Die Grundlage reicht für diese Dauer noch nicht, mehr lange lockere Einheiten helfen am meisten."}${before != null ? ` Vor 8 Wochen: ${nf(before, 1)} %.` : ""}`,
+    out.push({ cls: m < 5 ? "solid" : "warn", title: "Aerobe Ausdauer", fx: { kind: "trend", name: "Tempoverlust", since: "2. Hälfte lockerer Einheiten, gegen vor 8 Wochen", from: before != null ? nf(before, 1) : null, to: `${nf(m, 1)} %`, word: m < 5 ? "gut" : "zu hoch", good: m < 5 ? 1 : -1, head: "Dir geht bei lockeren Einheiten die Ausdauer aus", act: "Mehr lange, lockere Einheiten.", big: `${nf(m, 1)} %` },
+      text: `Bei lockeren Einheiten ab 45 min ${m <= 0 ? "bleibt dein Tempo je Herzschlag in der zweiten Hälfte gleich oder steigt leicht" : `sinkt dein Tempo je Herzschlag in der zweiten Hälfte um ${nf(m, 1)} %`}. ${m < 5 ? "Unter 5 %: Deine Grundlage trägt über diese Dauer." : "Über 5 %: Die Grundlage reicht für diese Dauer noch nicht, mehr lange lockere Einheiten helfen am meisten."}${before != null ? ` Vor 8 Wochen: ${nf(before, 1)} %.` : ""}`,
       meta: `Median aus ${decNow.length} Einheiten der letzten 8 Wochen, ohne die ersten 10 Minuten` });
   }
   return { out, rec, cond };
@@ -329,11 +329,11 @@ function perfAnalysis(P) {
   const nNow = runs.filter((w) => w.date > addDays(t, -28) && w.pah[ref]).length;
   if (now && then && nNow >= 2) {
     const d = now - then;
-    insights.push({ cls: d < -3 ? "solid" : d > 3 ? "warn" : "", title: `Pace bei ${ref} bpm`,
+    insights.push({ cls: d < -3 ? "solid" : d > 3 ? "warn" : "", title: `Pace bei ${ref} bpm`, fx: { kind: "trend", name: `Pace bei ${ref} bpm`, since: "gegen vor 2 bis 4 Monaten", from: fmtPace(then), to: `${fmtPace(now)} /km`, word: d < -3 ? "schneller" : d > 3 ? "langsamer" : "stabil", good: d < -3 ? 1 : d > 3 ? -1 : 0, head: "Du läufst bei gleichem Puls langsamer", act: "Mehr lockere Umfänge, Ermüdung im Blick behalten.", big: `+${nf(d)} s/km` },
       text: `Bei ${ref} bpm läufst du aktuell ${fmtPace(now)} /km, vor 2–4 Monaten waren es ${fmtPace(then)} /km (${d < 0 ? "−" : "+"}${nf(Math.abs(d))} s). ${d < -3 ? "Deine aerobe Leistungsfähigkeit steigt." : d > 3 ? "Bei gleichem Puls bist du langsamer. Häufige Gründe: Ermüdung, Hitze oder weniger Grundlagenvolumen." : "Stabil."}`,
       meta: `Steigungsbereinigt, Median aus ${nNow} Läufen der letzten 4 Wochen. ${ref} bpm ist dein üblicher Laufpuls (Median der letzten 90 Tage, auf 5 gerundet)` });
   }
-  if (cs) insights.push({ cls: cs.quality === "hoch" ? "solid" : "", title: "Schwellentempo",
+  if (cs) insights.push({ cls: cs.quality === "hoch" ? "solid" : "", title: "Schwellentempo", fx: { kind: "trend", name: "Schwellentempo", since: csThen ? "gegen vor 6 Wochen" : "letzte 90 Tage", from: csThen ? fmtPace(1000 / csThen.cs) : null, to: `${fmtPace(1000 / cs.cs)} /km`, word: !csThen ? "aktuell" : cs.cs > csThen.cs * 1.01 ? "schneller" : cs.cs < csThen.cs * .99 ? "langsamer" : "stabil", good: !csThen ? 0 : cs.cs > csThen.cs * 1.01 ? 1 : cs.cs < csThen.cs * .99 ? -1 : 0 },
     text: `Deine Critical Speed liegt bei ${fmtPace(1000 / cs.cs)} /km. Das entspricht etwa dem Tempo, das du 30–40 Minuten durchhalten kannst.${csThen ? ` Vor 6 Wochen: ${fmtPace(1000 / csThen.cs)} /km.` : ""}`,
     meta: cs.method === "model" ? `Modell aus deinen Bestleistungen über ${cs.used.map(durLabel).join(", ")} (letzte 90 Tage), Aussagekraft ${cs.quality}` : `Geschätzt aus deiner besten ${durLabel(cs.used[0])}-Leistung, Aussagekraft ${cs.quality}` });
   return { refs, bests90, bestsAll, bests42, cs, csThen, pred, predThen, trend, zonesPace, kmBests, insights };

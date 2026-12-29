@@ -22,7 +22,7 @@ const weekKey = (s) => { const d = new Date(s + "T12:00:00"); d.setDate(d.getDat
 const fmtDate = (s, o = { day: "2-digit", month: "2-digit" }) => new Date(s + "T12:00:00").toLocaleDateString("de-DE", o);
 const fmtDur = (sec) => { const m = Math.round(sec / 60); return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h` : `${m} min`; };
 const fmtH = (min) => { if (min == null || !isFinite(min)) return "–"; const m = Math.round(min); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h`; };
-const fmtPace = (s) => s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "–";
+const fmtPace = (s) => { if (!s) return "–"; const r = Math.round(s); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`; }; // erst runden, sonst entsteht 6:60
 // Erst runden, dann Vorzeichen: keine "-0,0"; Minus als echtes Minuszeichen
 const rnd = (v, d) => { const r = Math.round(v * 10 ** d) / 10 ** d; return r === 0 ? 0 : r; };
 const nf = (v, d = 0) => v == null || !isFinite(v) ? "–" : rnd(v, d).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/^-/, "−");
@@ -39,6 +39,9 @@ function welch(a, b, min = 5) {
   const se = Math.sqrt(sd(a) ** 2 / a.length + sd(b) ** 2 / b.length), diff = mean(a) - mean(b);
   return { diff, t: se > 0 ? diff / se : 0, na: a.length, nb: b.length, ma: mean(a), mb: mean(b) };
 }
+const withUnit = (v, unit, d) => `${sg(v, d)} ${unit === "Punkte" && Math.abs(rnd(v, d)) === 1 ? "Punkt" : unit}`;
+// Kurzfassung einer Erkenntnis für die Übersicht. diff = mit Einfluss minus ohne, better: +1 höher ist besser, −1 niedriger
+const fxEffect = (cause, metric, w, diff, unit, d, better) => ({ kind: "effect", cause, metric, val: withUnit(diff, unit, d), good: diff * better > 0, solid: Math.abs(w.t) >= 2, size: Math.abs(w.t) * Math.sqrt(1 / w.na + 1 / w.nb) });
 const strength = (r) => r && Math.abs(r.t) >= 2 ? "belastbar" : "Tendenz";
 const speedOf = (w) => w.distanceM && w.durationSec ? w.distanceM / w.durationSec : null; // m/s
 const paceOf = (w) => w.paceSecKm || (w.distanceM ? w.durationSec / (w.distanceM / 1000) : null);
